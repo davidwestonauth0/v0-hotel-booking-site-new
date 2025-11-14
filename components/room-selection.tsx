@@ -48,7 +48,7 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
       }),
     )
     if (!isGuest) {
-    returnTo = "/checkout";
+    var returnTo = "/checkout";
     window.location.href = "/auth/login?scope=make_booking&return_to=" + encodeURIComponent(returnTo);
     } else {
         router.push("/checkout")
