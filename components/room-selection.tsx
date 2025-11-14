@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useUser } from "@auth0/nextjs-auth0"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Users, Check } from "lucide-react"
@@ -27,7 +28,9 @@ interface RoomSelectionProps {
 
 export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectionProps) {
   const router = useRouter()
+  const { user } = useUser()
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
+  const [isGuest, setIsGuest] = useState(!user)
 
   const handleBookNow = (room: Room) => {
     setSelectedRoom(room)
@@ -44,7 +47,12 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
         guests: guests || "2",
       }),
     )
-    router.push("/checkout")
+    if (!isGuest) {
+    returnTo = "/checkout";
+    window.location.href = "/api/auth/login?scope=make_booking&return_to=" + encodeURIComponent(returnTo);
+    } else {
+        router.push("/checkout")
+    }
   }
 
   return (
