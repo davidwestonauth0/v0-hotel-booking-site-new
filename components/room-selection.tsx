@@ -1,0 +1,98 @@
+"use client"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Users, Check } from "lucide-react"
+
+interface Room {
+  id: number
+  type: string
+  price: number
+  capacity: number
+  available: number
+}
+
+interface RoomSelectionProps {
+  hotel: {
+    id: number
+    name: string
+    rooms: Room[]
+  }
+  checkIn?: string
+  checkOut?: string
+  guests?: string
+}
+
+export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectionProps) {
+  const router = useRouter()
+  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
+
+  const handleBookNow = (room: Room) => {
+    setSelectedRoom(room)
+    sessionStorage.setItem(
+      "pendingBooking",
+      JSON.stringify({
+        hotelId: hotel.id,
+        hotelName: hotel.name,
+        roomId: room.id,
+        roomType: room.type,
+        price: room.price,
+        checkIn: checkIn || "",
+        checkOut: checkOut || "",
+        guests: guests || "2",
+      }),
+    )
+    router.push("/checkout")
+  }
+
+  return (
+    <section className="container mx-auto px-4 py-8 border-t">
+      <h2 className="text-3xl font-bold text-foreground mb-6">Select Your Room</h2>
+
+      <div className="space-y-4">
+        {hotel.rooms.map((room) => (
+          <Card key={room.id} className="p-6">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-foreground mb-2">{room.type}</h3>
+                <div className="flex items-center gap-4 text-muted-foreground mb-3">
+                  <div className="flex items-center gap-1">
+                    <Users className="w-4 h-4" />
+                    <span className="text-sm">Up to {room.capacity} guests</span>
+                  </div>
+                  <span className="text-sm">{room.available} rooms available</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Check className="w-4 h-4 text-primary" />
+                    <span>Free Wifi</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Check className="w-4 h-4 text-primary" />
+                    <span>Breakfast included</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Check className="w-4 h-4 text-primary" />
+                    <span>Free cancellation</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="text-right">
+                  <div className="text-sm text-muted-foreground">Per night</div>
+                  <div className="text-3xl font-bold text-primary">£{room.price}</div>
+                </div>
+                <Button size="lg" onClick={() => handleBookNow(room)} className="font-semibold">
+                  Book Now
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </section>
+  )
+}
