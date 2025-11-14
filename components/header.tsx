@@ -34,7 +34,7 @@ export function Header() {
                     <Button variant="outline" size="sm" onClick={() => (window.location.href = "/auth/logout")}>
                       Sign Out
                     </Button>
-                    <Link href="/api/auth/login?scope=myprofile">
+                    <Link href="/auth/login?scope=myprofile">
                       <Button size="sm" className="gap-2">
                         <User className="w-4 h-4" />
                         {user.name}
