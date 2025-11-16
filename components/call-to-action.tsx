@@ -9,7 +9,7 @@ export function CallToAction() {
         <p className="text-lg text-primary-foreground/90 mb-8 max-w-2xl mx-auto text-pretty">
           Create an account to access exclusive deals and manage your bookings
         </p>
-        <Link href="/auth/login?screen_hint=signup&connection=email">
+        <Link href="/auth/login?screen_hint=signup">
           <Button size="lg" variant="secondary" className="font-semibold">
             Sign Up to Get Started
           </Button>

@@ -48,7 +48,7 @@ export function Header() {
                         Sign In
                       </Button>
                     </Link>
-                    <Link href="/auth/login?screen_hint=signup&connection=email">
+                    <Link href="/auth/login?screen_hint=signup">
                       <Button size="sm">Sign Up</Button>
                     </Link>
                   </>
