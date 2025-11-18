@@ -8,7 +8,8 @@ import { CheckoutForm } from "@/components/checkout-form"
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { user } = useUser()
+  const { user, error, isLoading } = useUser();
+
   const [bookingDetails, setBookingDetails] = useState<any>(null)
 
   useEffect(() => {
@@ -23,6 +24,11 @@ export default function CheckoutPage() {
   if (!bookingDetails) {
     return null
   }
+
+
+  if (isLoading) return <div>Loading...</div>;
+  if (error) return <div>Error: {error.message}</div>;
+  if (!user) return <div>Not logged in</div>;
 
   return (
     <div className="min-h-screen bg-background">

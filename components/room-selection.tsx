@@ -49,7 +49,7 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
     )
     if (!isGuest) {
     var returnTo = "/checkout";
-    window.location.href = "/auth/login?scope=make_booking&return_to=" + encodeURIComponent(returnTo);
+    window.location.href = "/auth/login?scope=make_booking openid profile email&returnTo=" + encodeURIComponent(returnTo);
     } else {
         router.push("/checkout")
     }

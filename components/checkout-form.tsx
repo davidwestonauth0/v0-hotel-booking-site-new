@@ -19,13 +19,17 @@ interface CheckoutFormProps {
 }
 
 export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
+      console.log(user);
+
   const router = useRouter()
   const [formData, setFormData] = useState({
     firstName: user?.given_name || "",
     lastName: user?.family_name || "",
     email: user?.email || "",
-    phone: "",
+    phone: user?.phone || "",
+    address: Object.values(user?.home_address) || "",
   })
+
   const [isGuest, setIsGuest] = useState(!user)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,7 +53,13 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     sessionStorage.removeItem("pendingBooking")
 
     // Redirect to confirmation
-    router.push(`/booking-confirmation?id=${bookingId}`)
+        if (!isGuest) {
+        var returnTo = `/booking-confirmation?id=${bookingId}`;
+        window.location.href = "/auth/login?scope=confirm:booking openid profile email&returnTo=" + encodeURIComponent(returnTo);
+        } else {
+            router.push(`/booking-confirmation?id=${bookingId}`)
+        }
+
   }
 
   return (
@@ -105,6 +115,17 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   required
                 />
               </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="address">Address</Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    required
+                  />
+                </div>
 
               {isGuest && (
                 <div className="bg-secondary p-4 rounded-lg">
