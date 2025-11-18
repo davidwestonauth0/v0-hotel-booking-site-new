@@ -27,7 +27,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     lastName: user?.family_name || "",
     email: user?.email || "",
     phone: user?.phone || "",
-    address: Object.values(user?.home_address) || "",
+    address: user?.home_address || "",
   })
 
   const [isGuest, setIsGuest] = useState(!user)
@@ -121,7 +121,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   <Input
                     id="phone"
                     type="tel"
-                    value={formData.address}
+                    value={Object.values(formData.address)}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     required
                   />

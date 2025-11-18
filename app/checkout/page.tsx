@@ -27,8 +27,8 @@ export default function CheckoutPage() {
 
 
   if (isLoading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
-  if (!user) return <div>Not logged in</div>;
+//   if (error) return <div>Error: {error.message}</div>;
+//   if (!user) return <div>Not logged in</div>;
 
   return (
     <div className="min-h-screen bg-background">

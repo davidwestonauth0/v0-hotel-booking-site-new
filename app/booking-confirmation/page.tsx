@@ -81,8 +81,7 @@ function ConfirmationContent() {
               <p className="text-muted-foreground mb-4">
                 Save time on future bookings, view your booking history, and access exclusive member deals
               </p>
-              <Link href="/auth/login?screen_hint=signup">
-                <Button size="lg" className="font-semibold">
+                <Link href={`/auth/login?screen_hint=signup&login_hint=${booking.email}`}>                <Button size="lg" className="font-semibold">
                   Create Account
                 </Button>
               </Link>
