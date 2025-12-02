@@ -1,7 +1,7 @@
 "use client"
-//test
+
 import Link from "next/link"
-import { useUser } from "@auth0/nextjs-auth0"
+import { useUser } from "@auth0/nextjs-auth0/client" // Updated import path
 import { Button } from "@/components/ui/button"
 import { Hotel, User } from "lucide-react"
 
@@ -27,21 +27,35 @@ export function Header() {
             {!isLoading && (
               <>
                 {user ? (
+                  /* --- LOGGED IN STATE --- */
                   <>
                     <Link href="/bookings" className="text-foreground hover:text-primary transition-colors">
                       My Bookings
                     </Link>
+
                     <Button variant="outline" size="sm" onClick={() => (window.location.href = "/auth/logout")}>
                       Sign Out
                     </Button>
-                    <Link href="/auth/login?scope=myprofile openid profile email">
-                      <Button size="sm" className="gap-2">
-                        <User className="w-4 h-4" />
-                        {user.name}
-                      </Button>
-                    </Link>
+
+                    {/* Nested Check for Org ID */}
+                    {user.org_id ? (
+                       <Link href={`/auth/login?organization=${user.org_id}&scope=myprofile openid profile email`}>
+                          <Button size="sm" className="gap-2">
+                            <User className="w-4 h-4" />
+                            {user.name}
+                          </Button>
+                        </Link>
+                    ) : (
+                        <Link href={`/auth/login?ext-skip=true&scope=myprofile openid profile email`}>
+                          <Button size="sm" className="gap-2">
+                            <User className="w-4 h-4" />
+                            {user.name}
+                          </Button>
+                        </Link>
+                    )}
                   </>
                 ) : (
+                  /* --- LOGGED OUT STATE --- */
                   <>
                     <Link href="/auth/login">
                       <Button variant="outline" size="sm">
