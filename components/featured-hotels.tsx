@@ -2,79 +2,19 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Star, MapPin, Wifi, Coffee, Utensils } from "lucide-react"
-
-const hotels = [
-  {
-    id: 1,
-    name: "The Savoy London",
-    location: "London, England",
-    rating: 4.8,
-    reviews: 284,
-    price: 350,
-    image: "/luxury-hotel-room-london.jpg",
-    amenities: ["Wifi", "Restaurant", "Spa"],
-  },
-  {
-    id: 2,
-    name: "The Balmoral Hotel",
-    location: "Edinburgh, Scotland",
-    rating: 4.7,
-    reviews: 156,
-    price: 280,
-    image: "/scottish-hotel-edinburgh.jpg",
-    amenities: ["Restaurant", "Bar", "Spa"],
-  },
-  {
-    id: 3,
-    name: "Cotswold Country Resort",
-    location: "Cotswolds, England",
-    rating: 4.9,
-    reviews: 342,
-    price: 320,
-    image: "/cotswolds-country-hotel.jpg",
-    amenities: ["Spa", "Restaurant", "Wifi"],
-  },
-  {
-    id: 4,
-    name: "The Peninsula Manchester",
-    location: "Manchester, England",
-    rating: 4.6,
-    reviews: 521,
-    price: 240,
-    image: "/modern-manchester-hotel.jpg",
-    amenities: ["Wifi", "Gym", "Restaurant"],
-  },
-  {
-    id: 5,
-    name: "Portmeirion Hotel",
-    location: "North Wales, Wales",
-    rating: 4.8,
-    reviews: 198,
-    price: 220,
-    image: "/welsh-coastal-hotel.jpg",
-    amenities: ["Spa", "Restaurant", "Wifi"],
-  },
-  {
-    id: 6,
-    name: "The Goring Hotel",
-    location: "London, England",
-    rating: 4.7,
-    reviews: 412,
-    price: 300,
-    image: "/elegant-london-hotel.jpg",
-    amenities: ["Restaurant", "Bar", "Wifi"],
-  },
-]
+import { getFeaturedHotels } from "@/lib/hotels"
 
 const amenityIcons: Record<string, any> = {
-  Wifi: Wifi,
+  "Free Wifi": Wifi,
   Restaurant: Utensils,
   Spa: Coffee,
   Bar: Coffee,
   Gym: Coffee,
 }
 
-export function FeaturedHotels() {
+export async function FeaturedHotels() {
+  const hotels = await getFeaturedHotels(6)
+
   return (
     <section className="container mx-auto px-4 py-16">
       <div className="mb-8">
@@ -89,7 +29,7 @@ export function FeaturedHotels() {
           <Card key={hotel.id} className="overflow-hidden group hover:shadow-lg transition-shadow">
             <div className="relative h-48 bg-muted overflow-hidden">
               <img
-                src={hotel.image || "/placeholder.svg"}
+                src={hotel.image_url || "/placeholder.svg"}
                 alt={hotel.name}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
@@ -107,7 +47,7 @@ export function FeaturedHotels() {
               </div>
 
               <div className="flex items-center gap-1 text-sm text-muted-foreground mb-4">
-                <span>({hotel.reviews} reviews)</span>
+                <span>({hotel.reviews_count} reviews)</span>
                 <span>•</span>
                 <span>{hotel.amenities[0]}</span>
               </div>
@@ -126,7 +66,7 @@ export function FeaturedHotels() {
               <div className="flex items-end justify-between">
                 <div>
                   <span className="text-sm text-muted-foreground">Per night</span>
-                  <div className="text-2xl font-bold text-primary">£{hotel.price}</div>
+                  <div className="text-2xl font-bold text-primary">£{hotel.priceFrom}</div>
                 </div>
                 <Link href={`/hotels/${hotel.id}`}>
                   <Button className="font-semibold">View Rooms</Button>

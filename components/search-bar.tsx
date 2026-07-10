@@ -10,12 +10,14 @@ import { Calendar, Users } from "lucide-react"
 
 export function SearchBar() {
   const router = useRouter()
+  const [destination, setDestination] = useState("")
   const [checkIn, setCheckIn] = useState("")
   const [checkOut, setCheckOut] = useState("")
   const [guests, setGuests] = useState("2")
 
   const handleSearch = () => {
     const params = new URLSearchParams({
+      destination,
       checkIn,
       checkOut,
       guests,
@@ -25,7 +27,20 @@ export function SearchBar() {
 
   return (
     <div className="bg-card p-6 rounded-xl shadow-lg max-w-4xl mx-auto">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="destination" className="text-sm font-medium">
+            Destination
+          </Label>
+          <Input
+            id="destination"
+            placeholder="City or region"
+            value={destination}
+            onChange={(e) => setDestination(e.target.value)}
+            className="w-full"
+          />
+        </div>
+
         <div className="space-y-2">
           <Label htmlFor="check-in" className="text-sm font-medium flex items-center gap-2">
             <Calendar className="w-4 h-4" />

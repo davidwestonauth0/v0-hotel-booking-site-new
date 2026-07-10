@@ -8,6 +8,7 @@ import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { CheckCircle2 } from "lucide-react"
+import { GuestPasskeyPromotion } from "@/components/guest-passkey-promotion"
 
 function ConfirmationContent() {
   const router = useRouter()
@@ -76,16 +77,7 @@ function ConfirmationContent() {
           </Card>
 
           {!user && booking.isGuest && (
-            <Card className="p-6 bg-primary/5 border-primary/20 mb-8">
-              <h3 className="text-lg font-bold text-foreground mb-2">Create an account to manage your bookings</h3>
-              <p className="text-muted-foreground mb-4">
-                Save time on future bookings, view your booking history, and access exclusive member deals
-              </p>
-                <Link href={`/auth/login?screen_hint=signup&login_hint=${booking.email}`}>                <Button size="lg" className="font-semibold">
-                  Create Account
-                </Button>
-              </Link>
-            </Card>
+            <GuestPasskeyPromotion email={booking.email} name={`${booking.firstName} ${booking.lastName}`.trim()} bookingId={bookingId ?? ""} />
           )}
 
           <div className="flex gap-4 justify-center">

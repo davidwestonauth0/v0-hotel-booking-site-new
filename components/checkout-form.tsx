@@ -8,19 +8,23 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { submitBooking, submitGuestBooking } from "@/app/checkout/actions"
 
 interface CheckoutFormProps {
   bookingDetails: {
+    hotelId: string
     hotelName: string
+    roomId: string
     roomType: string
     price: number
+    checkIn: string
+    checkOut: string
+    guests: string
   }
   user: any
 }
 
 export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
-      console.log(user);
-
   const router = useRouter()
   const [formData, setFormData] = useState({
     firstName: user?.given_name || "",
@@ -29,37 +33,59 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     phone: user?.phone || "",
     address: user?.home_address || "",
   })
+  const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [isGuest, setIsGuest] = useState(!user)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError(null)
+    setIsSubmitting(true)
 
-    // Simulate booking creation
-    const bookingId = Math.random().toString(36).substring(7)
+    try {
+      const input = {
+        hotelId: bookingDetails.hotelId,
+        roomId: bookingDetails.roomId,
+        checkIn: bookingDetails.checkIn,
+        checkOut: bookingDetails.checkOut,
+        guests: Number(bookingDetails.guests) || 1,
+        guestName: `${formData.firstName} ${formData.lastName}`.trim(),
+        guestEmail: formData.email,
+      }
 
-    // Store booking info
-    sessionStorage.setItem(
-      "completedBooking",
-      JSON.stringify({
-        ...bookingDetails,
-        ...formData,
-        bookingId,
-        isGuest,
-      }),
-    )
-
-    // Clear pending booking
-    sessionStorage.removeItem("pendingBooking")
-
-    // Redirect to confirmation
-        if (!isGuest) {
-        var returnTo = `/booking-confirmation?id=${bookingId}`;
-        window.location.href = "/auth/login?scope=confirm:booking openid profile email&returnTo=" + encodeURIComponent(returnTo);
-        } else {
-            router.push(`/booking-confirmation?id=${bookingId}`)
+      const result = isGuest ? await submitGuestBooking(input) : await submitBooking(input)
+      if (!result.ok) {
+        if ("needsLogin" in result) {
+          throw new Error("Your session has expired. Please sign in again.")
         }
+        throw new Error(result.error)
+      }
 
+      const bookingId = result.booking_id
+
+      sessionStorage.setItem(
+        "completedBooking",
+        JSON.stringify({
+          ...bookingDetails,
+          ...formData,
+          bookingId,
+          isGuest,
+        }),
+      )
+      sessionStorage.removeItem("pendingBooking")
+
+      if (!isGuest) {
+        const returnTo = `/booking-confirmation?id=${bookingId}`
+        window.location.href = "/auth/login?scope=confirm:booking openid profile email offline_access hotels:read hotels:write&returnTo=" + encodeURIComponent(returnTo)
+      } else {
+        router.push(`/booking-confirmation?id=${bookingId}`)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.")
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -136,8 +162,10 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                 </div>
               )}
 
-              <Button type="submit" size="lg" className="w-full font-semibold">
-                Complete Booking
+              {error && <p className="text-sm text-destructive">{error}</p>}
+
+              <Button type="submit" size="lg" className="w-full font-semibold" disabled={isSubmitting}>
+                {isSubmitting ? "Booking..." : "Complete Booking"}
               </Button>
             </form>
           </Card>

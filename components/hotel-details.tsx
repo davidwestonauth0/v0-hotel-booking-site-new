@@ -1,4 +1,5 @@
-import { Star, MapPin, Wifi, Coffee, Utensils, Car, Dumbbell, Bell, Calendar } from "lucide-react"
+import { Star, MapPin, Wifi, Coffee, Utensils, Car, Dumbbell, Bell } from "lucide-react"
+import { HotelDateSelector } from "@/components/hotel-date-selector"
 
 const amenityIcons: Record<string, any> = {
   "Free Wifi": Wifi,
@@ -16,9 +17,9 @@ interface HotelDetailsProps {
     name: string
     location: string
     rating: number
-    reviews: number
+    reviews_count: number
     description: string
-    image: string
+    image_url: string | null
     amenities: string[]
   }
   checkIn?: string
@@ -39,22 +40,14 @@ export function HotelDetails({ hotel, checkIn, checkOut, guests }: HotelDetailsP
           <div className="flex items-center gap-1">
             <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
             <span className="font-semibold text-foreground">{hotel.rating}</span>
-            <span>({hotel.reviews} reviews)</span>
+            <span>({hotel.reviews_count} reviews)</span>
           </div>
         </div>
-        {checkIn && checkOut && (
-          <div className="mt-3 p-3 bg-primary/10 rounded-lg inline-flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-primary" />
-            <span className="text-sm text-foreground">
-              <span className="font-semibold">{checkIn}</span> to <span className="font-semibold">{checkOut}</span> •{" "}
-              {guests || "2"} guests
-            </span>
-          </div>
-        )}
+        <HotelDateSelector checkIn={checkIn} checkOut={checkOut} guests={guests} />
       </div>
 
       <div className="relative h-96 bg-muted rounded-xl overflow-hidden mb-8">
-        <img src={hotel.image || "/placeholder.svg"} alt={hotel.name} className="w-full h-full object-cover" />
+        <img src={hotel.image_url || "/placeholder.svg"} alt={hotel.name} className="w-full h-full object-cover" />
       </div>
 
       <div className="grid md:grid-cols-3 gap-8 mb-8">

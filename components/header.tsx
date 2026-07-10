@@ -33,20 +33,24 @@ export function Header() {
                       My Bookings
                     </Link>
 
+                    <Link href="/profile" className="text-foreground hover:text-primary transition-colors">
+                      Profile
+                    </Link>
+
                     <Button variant="outline" size="sm" onClick={() => (window.location.href = "/auth/logout")}>
                       Sign Out
                     </Button>
 
                     {/* Nested Check for Org ID */}
                     {user.org_id ? (
-                       <Link href={`/auth/login?organization=${user.org_id}&scope=myprofile openid profile email`}>
+                       <Link href={`/auth/login?organization=${user.org_id}&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
                           <Button size="sm" className="gap-2">
                             <User className="w-4 h-4" />
                             {user.name}
                           </Button>
                         </Link>
                     ) : (
-                        <Link href={`/auth/login?ext-skip=true&scope=myprofile openid profile email`}>
+                        <Link href={`/auth/login?ext-skip=true&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
                           <Button size="sm" className="gap-2">
                             <User className="w-4 h-4" />
                             {user.name}

@@ -8,16 +8,16 @@ import { Card } from "@/components/ui/card"
 import { Users, Check } from "lucide-react"
 
 interface Room {
-  id: number
+  id: string
   type: string
   price: number
   capacity: number
-  available: number
+  available_count: number
 }
 
 interface RoomSelectionProps {
   hotel: {
-    id: number
+    id: string
     name: string
     rooms: Room[]
   }
@@ -31,8 +31,16 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
   const { user } = useUser()
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
   const [isGuest, setIsGuest] = useState(!user)
+  const [dateError, setDateError] = useState<string | null>(null)
+
+  const hasValidDates = Boolean(checkIn && checkOut && new Date(checkOut) > new Date(checkIn))
 
   const handleBookNow = (room: Room) => {
+    if (!hasValidDates) {
+      setDateError("Please select a check-in and check-out date before booking.")
+      return
+    }
+    setDateError(null)
     setSelectedRoom(room)
     sessionStorage.setItem(
       "pendingBooking",
@@ -49,7 +57,7 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
     )
     if (!isGuest) {
     var returnTo = "/checkout";
-    window.location.href = "/auth/login?scope=make_booking openid profile email&returnTo=" + encodeURIComponent(returnTo);
+    window.location.href = "/auth/login?scope=make_booking openid profile email offline_access hotels:read hotels:write&returnTo=" + encodeURIComponent(returnTo);
     } else {
         router.push("/checkout")
     }
@@ -58,6 +66,8 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
   return (
     <section className="container mx-auto px-4 py-8 border-t">
       <h2 className="text-3xl font-bold text-foreground mb-6">Select Your Room</h2>
+
+      {dateError && <p className="text-sm text-destructive mb-4">{dateError}</p>}
 
       <div className="space-y-4">
         {hotel.rooms.map((room) => (
@@ -70,7 +80,7 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
                     <Users className="w-4 h-4" />
                     <span className="text-sm">Up to {room.capacity} guests</span>
                   </div>
-                  <span className="text-sm">{room.available} rooms available</span>
+                  <span className="text-sm">{room.available_count} rooms available</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <div className="flex items-center gap-1 text-sm text-muted-foreground">
