@@ -54,7 +54,7 @@ async onCallback(error, context, session) {
 
     if (session.user.org_id) {
                   return NextResponse.redirect(
-                    new URL(`https://b2b.hotelzero.westondemos.co.uk/auth/login?organisation=${session.user.org_id}`)
+                    new URL(`https://b2b.hotelzero.westondemos.co.uk/auth/login?organization=${session.user.org_id}`)
                   );
     } else {
     //console.log(context)
