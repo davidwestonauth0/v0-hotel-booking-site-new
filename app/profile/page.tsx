@@ -2,8 +2,16 @@ import { redirect } from "next/navigation"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { auth0 } from "@/lib/auth0"
-import { listConnections, listConnectedAccounts, type ConnectedAccountsConnection, type ConnectedAccount } from "@/lib/auth0-myaccount"
+import {
+  listConnections,
+  listConnectedAccounts,
+  listAuthenticationMethods,
+  type ConnectedAccountsConnection,
+  type ConnectedAccount,
+  type AuthenticationMethod,
+} from "@/lib/auth0-myaccount"
 import { ConnectedAccountsSection } from "@/components/connected-accounts-section"
+import { SecuritySection } from "@/components/security-section"
 
 export default async function ProfilePage() {
   const session = await auth0?.getSession()
@@ -18,6 +26,14 @@ export default async function ProfilePage() {
     ;[connections, accounts] = await Promise.all([listConnections(), listConnectedAccounts()])
   } catch (err) {
     connectedAccountsError = err instanceof Error ? err.message : "Unknown error"
+  }
+
+  let authMethods: AuthenticationMethod[] = []
+  let authMethodsError: string | null = null
+  try {
+    authMethods = await listAuthenticationMethods()
+  } catch (err) {
+    authMethodsError = err instanceof Error ? err.message : "Unknown error"
   }
 
   return (
@@ -39,6 +55,7 @@ export default async function ProfilePage() {
           </div>
 
           <div className="space-y-8">
+            <SecuritySection methods={authMethods} error={authMethodsError} />
             <ConnectedAccountsSection connections={connections} accounts={accounts} error={connectedAccountsError} />
           </div>
         </div>
