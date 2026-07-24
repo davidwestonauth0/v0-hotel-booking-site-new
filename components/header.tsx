@@ -42,33 +42,38 @@ export function Header() {
                     </Button>
 
                     {/* Nested Check for Org ID */}
+                    {/* Plain <a> — /auth/login is handled by the Auth0 SDK
+                        middleware and returns a redirect straight to
+                        /authorize. A Next.js <Link> would prefetch this on
+                        every page load (it's not a real page) and trigger
+                        that redirect in the background, and on click it
+                        would soft-fetch the RSC payload and swallow the
+                        redirect entirely. */}
                     {user.org_id ? (
-                       <Link href={`/auth/login?organization=${user.org_id}&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
-                          <Button size="sm" className="gap-2">
-                            <User className="w-4 h-4" />
-                            {user.name}
-                          </Button>
-                        </Link>
+                      <Button asChild size="sm" className="gap-2">
+                        <a href={`/auth/login?organization=${user.org_id}&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
+                          <User className="w-4 h-4" />
+                          {user.name}
+                        </a>
+                      </Button>
                     ) : (
-                        <Link href={`/auth/login?ext-skip=true&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
-                          <Button size="sm" className="gap-2">
-                            <User className="w-4 h-4" />
-                            {user.name}
-                          </Button>
-                        </Link>
+                      <Button asChild size="sm" className="gap-2">
+                        <a href={`/auth/login?ext-skip=true&scope=myprofile openid profile email offline_access hotels:read hotels:write`}>
+                          <User className="w-4 h-4" />
+                          {user.name}
+                        </a>
+                      </Button>
                     )}
                   </>
                 ) : (
                   /* --- LOGGED OUT STATE --- */
                   <>
-                    <Link href="/auth/login">
-                      <Button variant="outline" size="sm">
-                        Sign In
-                      </Button>
-                    </Link>
-                    <Link href="/auth/login?screen_hint=signup">
-                      <Button size="sm">Sign Up</Button>
-                    </Link>
+                    <Button asChild variant="outline" size="sm">
+                      <a href="/auth/login">Sign In</a>
+                    </Button>
+                    <Button asChild size="sm">
+                      <a href="/auth/login?screen_hint=signup">Sign Up</a>
+                    </Button>
                   </>
                 )}
               </>
