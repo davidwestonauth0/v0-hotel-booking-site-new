@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import { Auth0Provider } from "@auth0/nextjs-auth0/client";
 import { AgentDialog } from "@/components/agent/agent-dialog"
+import { AnonymousSessionInit } from "@/components/anonymous-session-init"
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"] })
@@ -25,6 +26,7 @@ export default function RootLayout({
       <body className={`${inter.className} font-sans antialiased`}>
         {children}
         <AgentDialog />
+        <AnonymousSessionInit />
       </body>
       </Auth0Provider>
     </html>

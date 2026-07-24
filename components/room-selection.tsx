@@ -6,6 +6,7 @@ import { useUser } from "@auth0/nextjs-auth0"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Users, Check } from "lucide-react"
+import { syncAnonymousSession } from "@/lib/anon-session-client"
 
 interface Room {
   id: string
@@ -42,19 +43,21 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
     }
     setDateError(null)
     setSelectedRoom(room)
-    sessionStorage.setItem(
-      "pendingBooking",
-      JSON.stringify({
-        hotelId: hotel.id,
-        hotelName: hotel.name,
-        roomId: room.id,
-        roomType: room.type,
-        price: room.price,
-        checkIn: checkIn || "",
-        checkOut: checkOut || "",
-        guests: guests || "2",
-      }),
-    )
+    const pendingBooking = JSON.stringify({
+      hotelId: hotel.id,
+      hotelName: hotel.name,
+      roomId: room.id,
+      roomType: room.type,
+      price: room.price,
+      checkIn: checkIn || "",
+      checkOut: checkOut || "",
+      guests: guests || "2",
+    })
+    sessionStorage.setItem("pendingBooking", pendingBooking)
+    // Mirror the same booking intent into the guest's Auth0 anonymous session
+    // metadata, so it's available for personalization at signup/login
+    // (event.anonymous_session in a post-login Action).
+    syncAnonymousSession({ pendingBooking })
     if (!isGuest) {
     var returnTo = "/checkout";
     window.location.href = "/auth/login?scope=make_booking openid profile email offline_access hotels:read hotels:write&returnTo=" + encodeURIComponent(returnTo);
