@@ -12,6 +12,10 @@ export const metadata: Metadata = {
   title: "HotelZero - Find Your Perfect Hotel",
   description: "Book quality hotels across the UK with HotelZero",
   generator: "v0.app",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 }
 
 

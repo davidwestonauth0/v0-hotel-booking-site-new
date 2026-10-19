@@ -57,19 +57,33 @@ export function getStoredAnonymousAccessToken(): string | null {
   return window.localStorage.getItem(ANON_ACCESS_TOKEN_STORAGE_KEY)
 }
 
-// Creates a new anonymous session, or continues the existing one, optionally
-// updating its metadata. Metadata values must be strings — confirmed live
-// against Auth0 on a sibling tenant ("data/metadata/cart must be string") —
-// likely holds tenant-wide.
+// Serializes all calls so a second call's existingToken read always happens
+// after the first call's response (and localStorage write) has fully
+// landed. Without this, two calls fired close together (e.g. the initial
+// sync on page load still in flight when a booking search is updated) can
+// both see no local token yet and both try to create a session — one
+// succeeds and sets Auth0's cookie, and by the time the other's request
+// actually reaches Auth0, that cookie makes it look like a continuation,
+// tripping "metadata cannot be provided when session_token is present" even
+// though our own request body never included session_token.
+let pendingSync: Promise<void> = Promise.resolve()
+
+export function syncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
+  pendingSync = pendingSync.then(() => doSyncAnonymousSession(metadata))
+  return pendingSync
+}
+
+// Creates a new anonymous session (with metadata, if given), or renews the
+// existing one. Metadata values must be strings — confirmed live against
+// Auth0 on a sibling tenant ("data/metadata/cart must be string").
 //
-// Deliberately never sends session_token together with metadata — confirmed
-// live (on a sibling tenant) that Auth0 rejects that combination ("metadata
-// cannot be provided when session_token is present"). Session continuity for
-// metadata-bearing calls instead relies on Auth0's own-domain cookie (sent
-// via credentials: "include"), which is also how the docs describe
-// cookie-based continuation working ("no extra code needed"). session_token
-// is only sent when there's no metadata to write, as a plain refresh.
-export async function syncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
+// Metadata can only be set at session CREATION — confirmed live it cannot be
+// updated on an existing session ("metadata cannot be provided when
+// session_token is present" isn't a body-shape quirk, it's the actual rule).
+// So: no existing session_token → this is a fresh session, send metadata; an
+// existing session_token → this is a renewal, send the token and never
+// metadata. The cookie is fine to send either way (credentials: "include").
+async function doSyncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
   const domain = getDomain()
   const clientId = getClientId()
   if (!domain || !clientId) return
@@ -79,17 +93,25 @@ export async function syncAnonymousSession(metadata?: Record<string, string>): P
     audience: getAudience() || undefined,
     scope: ANON_SESSION_SCOPE,
   }
-  if (metadata) {
+  const existingToken = getStoredAnonymousSessionToken()
+  if (existingToken) {
+    body.session_token = existingToken
+  } else if (metadata) {
     body.metadata = metadata
-  } else {
-    const existingToken = getStoredAnonymousSessionToken()
-    if (existingToken) body.session_token = existingToken
   }
 
   try {
+    // Only send Auth0's own-domain cookie on a renewal (we already have a
+    // local session_token). On a create call, explicitly omit it — a
+    // leftover cookie from an earlier session (e.g. one whose localStorage
+    // token got cleared without a matching /anonymous/logout, common during
+    // repeat testing) is itself a continuation signal Auth0 honors even
+    // though our body correctly has no session_token, tripping "metadata
+    // cannot be provided when session_token is present" on what we know is
+    // a genuinely fresh session.
     const res = await fetch(`https://${domain}/anonymous/token`, {
       method: "POST",
-      credentials: "include",
+      credentials: existingToken ? "include" : "omit",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     })
