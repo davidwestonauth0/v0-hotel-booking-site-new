@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useUser } from "@auth0/nextjs-auth0"
 import { decodeJwt } from "jose"
 import { endAnonymousSession, onAnonymousSessionChange } from "@/lib/anon-session-client"
 import { TokenValue } from "@/components/debug-token-value"
@@ -47,9 +46,7 @@ async function fetchSnapshot(): Promise<GuestSessionSnapshot | null> {
   }
 }
 
-export function GuestSessionDebug() {
-  const { user, isLoading } = useUser()
-  const isAuthenticated = Boolean(user)
+export function GuestSessionDebug({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [open, setOpen] = useState(false)
   const [snapshot, setSnapshot] = useState<GuestSessionSnapshot | null>(null)
   const [loading, setLoading] = useState(false)
@@ -61,13 +58,13 @@ export function GuestSessionDebug() {
   }
 
   useEffect(() => {
-    if (!SHOW_DEBUG_WIDGETS || isLoading || isAuthenticated) return
+    if (!SHOW_DEBUG_WIDGETS || isAuthenticated) return
     void load()
     return onAnonymousSessionChange(() => void load())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, isLoading])
+  }, [isAuthenticated])
 
-  if (!SHOW_DEBUG_WIDGETS || isLoading || isAuthenticated) return null
+  if (!SHOW_DEBUG_WIDGETS || isAuthenticated) return null
   if (!snapshot && !loading) return null
 
   return (
