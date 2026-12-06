@@ -87,11 +87,11 @@ export default async function ProfilePage() {
                 Welcome back, {session.user.name || session.user.email}
               </p>
             </div>
-            <Button asChild variant="outline">
-              <a href="/auth/login?prompt_profile=manage&returnTo=/profile">
-                Manage my account
-              </a>
-            </Button>
+        <Button asChild variant="outline">
+          <a href="https://login.hotelzero.westondemos.co.uk/portals/b2c-portal/pages/profile">
+            Manage my account
+          </a>
+        </Button>
           </div>
 
           <div className="space-y-8">

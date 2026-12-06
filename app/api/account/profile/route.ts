@@ -7,6 +7,8 @@ import {
   type UpdateProfileInput,
 } from "@/lib/auth0-myaccount"
 
+export const dynamic = "force-dynamic"
+
 async function requireSession() {
   const session = await auth0.getSession()
   if (!session?.user) {

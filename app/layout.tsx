@@ -10,6 +10,8 @@ import { GuestSessionDebug } from "@/components/guest-session-debug"
 import { AuthenticatedSessionDebug } from "@/components/authenticated-session-debug"
 import "./globals.css"
 
+export const dynamic = "force-dynamic"
+
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
@@ -27,7 +29,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const session = await auth0.getSession()
+  let session = null
+  try {
+    session = await auth0?.getSession()
+  } catch {
+    session = null
+  }
   const user = session?.user ?? null
   const isAuthenticated = Boolean(user)
 
