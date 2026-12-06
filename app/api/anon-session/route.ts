@@ -3,19 +3,7 @@ import { hkdf } from "@panva/hkdf"
 import * as jose from "jose"
 import { getDomain, BOOKINGS_AUDIENCE } from "@/lib/auth0"
 
-// Server-side anonymous session management, replacing the old browser-side
-// direct-to-Auth0 calls in lib/anon-session-client.ts. The SDK's native
-// anonymous session mechanism (anonymousSession: { enabled: true } in
-// lib/auth0.ts) handles all transfer-token minting automatically — this
-// route's only job is to create and update sessions with metadata so that
-// the right personalization data is there when the SDK auto-mints at login.
-//
-// Cookie format matches @auth0/nextjs-auth0's own cookie utils exactly:
-//   key = hkdf("sha256", AUTH0_SECRET, "", "JWE CEK", 32)
-//   payload = EncryptJWT(A256GCM/dir).encrypt(key)
-// This lets the SDK's readAnonymousCookie() decrypt our cookie, and lets us
-// decrypt the SDK's cookie to read/update metadata without needing to
-// re-create the session on every update.
+export const dynamic = "force-dynamic"
 
 const COOKIE_NAME = "auth0_anon"
 const COOKIE_MAX_AGE_SECONDS = 86400 // 24h — matches Auth0's session_expires_in
@@ -42,7 +30,10 @@ async function readAnonCookie(request: NextRequest): Promise<AnonCookiePayload |
     const key = await deriveKey()
     const { payload } = await jose.jwtDecrypt(value, key, { clockTolerance: 15 })
     return payload as unknown as AnonCookiePayload
-  } catch {
+  } catch (err) {
+    console.warn("[anon-session] Failed to decrypt existing auth0_anon cookie:", {
+      error: err instanceof Error ? err.message : String(err),
+    })
     return null
   }
 }
@@ -57,7 +48,10 @@ function setCookieOnResponse(response: NextResponse, encryptedValue: string): vo
   })
 }
 
-async function writeAnonCookie(response: NextResponse, payload: AnonCookiePayload): Promise<void> {
+async function writeAnonCookie(
+  response: NextResponse,
+  payload: AnonCookiePayload,
+): Promise<void> {
   const key = await deriveKey()
   const epoch = Math.floor(Date.now() / 1000)
   const encrypted = await new jose.EncryptJWT(payload as unknown as jose.JWTPayload)
@@ -69,26 +63,38 @@ async function writeAnonCookie(response: NextResponse, payload: AnonCookiePayloa
 
 // ── Auth0 /anonymous/token calls ──────────────────────────────────────────
 
-async function anonTokenRequest(body: Record<string, unknown>): Promise<Response> {
+async function anonTokenRequest(
+  debugId: string,
+  body: Record<string, unknown>,
+): Promise<{ res: Response; debugMeta: Record<string, unknown> }> {
   const domain = getDomain()
-  const publicAnonClientId = process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID
-  const isDedicatedPublicClient = Boolean(
-    publicAnonClientId && publicAnonClientId !== process.env.AUTH0_CLIENT_ID
-  )
-  const clientId = isDedicatedPublicClient
-    ? publicAnonClientId!
-    : process.env.AUTH0_CLIENT_ID ?? ""
-  const clientSecret = isDedicatedPublicClient ? undefined : process.env.AUTH0_CLIENT_SECRET
+  const hasDedicatedClientId = Boolean(process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID)
+  const clientId =
+    process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID ?? ""
+  const url = `https://${domain}/anonymous/token`
 
-  return fetch(`https://${domain}/anonymous/token`, {
+  const debugMeta = {
+    debugId,
+    url,
+    clientIdSource: hasDedicatedClientId
+      ? "NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID"
+      : "AUTH0_CLIENT_ID (fallback)",
+    clientIdPrefix: clientId ? `${clientId.slice(0, 6)}…` : "(empty)",
+    audience: body.audience ?? "(unset)",
+    scope: body.scope ?? "(unset)",
+    hasSessionToken: Boolean(body.session_token),
+    hasMetadata: Boolean(body.metadata),
+  }
+
+  console.log(`[anon-session:${debugId}] Sending /anonymous/token request`, debugMeta)
+
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: clientId,
-      ...(clientSecret ? { client_secret: clientSecret } : {}),
-      ...body,
-    }),
+    body: JSON.stringify({ client_id: clientId, ...body }),
   })
+
+  return { res, debugMeta }
 }
 
 type AnonTokenResponse = {
@@ -101,7 +107,7 @@ type AnonTokenResponse = {
 // ── Route handlers ────────────────────────────────────────────────────────
 
 // GET — read the current anonymous session (without creating one).
-// Returns 204 if none exists.
+// Returns 204 if none exists; used by the debug widget.
 export async function GET(request: NextRequest) {
   const existing = await readAnonCookie(request)
   if (!existing) return new NextResponse(null, { status: 204 })
@@ -116,10 +122,17 @@ export async function GET(request: NextRequest) {
 // Creates a new anonymous session if none exists, or updates metadata on the
 // existing one.
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { metadata?: Record<string, string> }
+  const debugId = crypto.randomUUID().slice(0, 8)
+  const body = (await request.json().catch(() => ({}))) as {
+    metadata?: Record<string, string>
+  }
   const patch = body.metadata ?? {}
 
   const existing = await readAnonCookie(request)
+  console.log(`[anon-session:${debugId}] POST received`, {
+    hasExistingCookie: Boolean(existing),
+    patchKeys: Object.keys(patch),
+  })
 
   if (existing?.session_token) {
     // UPDATE path — merge metadata and send update request to Auth0
@@ -127,7 +140,7 @@ export async function POST(request: NextRequest) {
     const shouldUpdate = Object.keys(patch).length > 0
 
     if (shouldUpdate) {
-      const tokenRes = await anonTokenRequest({
+      const { res: tokenRes, debugMeta } = await anonTokenRequest(debugId, {
         session_token: existing.session_token,
         audience: BOOKINGS_AUDIENCE || undefined,
         scope: ANON_SESSION_SCOPE,
@@ -138,31 +151,69 @@ export async function POST(request: NextRequest) {
         const updated: AnonCookiePayload = {
           session_token: data.session_token ?? existing.session_token,
           access_token: data.access_token ?? existing.access_token,
-          expires_at: Math.floor(Date.now() / 1000) + (data.expires_in ?? COOKIE_MAX_AGE_SECONDS),
+          expires_at:
+            Math.floor(Date.now() / 1000) + (data.expires_in ?? COOKIE_MAX_AGE_SECONDS),
           metadata: data.metadata ?? merged,
         }
         const response = NextResponse.json({ metadata: updated.metadata })
         await writeAnonCookie(response, updated)
         return response
       }
-      // Update failed — return existing session unchanged (best-effort metadata update)
+
+      const rawError = await tokenRes.text().catch(() => "(unreadable)")
+      console.error(`[anon-session:${debugId}] UPDATE failed`, {
+        ...debugMeta,
+        status: tokenRes.status,
+        statusText: tokenRes.statusText,
+        rawError,
+      })
     }
+
     return NextResponse.json({ metadata: existing.metadata ?? {} })
   }
 
   // CREATE path — no existing session
   const metadata = Object.keys(patch).length > 0 ? patch : undefined
-  const tokenRes = await anonTokenRequest({
+  const { res: tokenRes, debugMeta } = await anonTokenRequest(debugId, {
     audience: BOOKINGS_AUDIENCE || undefined,
     scope: ANON_SESSION_SCOPE,
     ...(metadata ? { metadata } : {}),
   })
 
   if (!tokenRes.ok) {
-    const err = (await tokenRes.json().catch(() => ({}))) as { error?: string }
+    const rawError = await tokenRes.text().catch(() => "(unreadable)")
+    let parsedError: { error?: string; error_description?: string } = {}
+    try {
+      parsedError = JSON.parse(rawError) as {
+        error?: string
+        error_description?: string
+      }
+    } catch {
+      // non-JSON response
+    }
+
+    console.error(`[anon-session:${debugId}] CREATE failed`, {
+      ...debugMeta,
+      status: tokenRes.status,
+      statusText: tokenRes.statusText,
+      parsedError,
+      rawError,
+    })
+
     return NextResponse.json(
-      { error: err.error ?? `Anonymous session creation failed (${tokenRes.status})` },
-      { status: tokenRes.status }
+      {
+        error:
+          parsedError.error_description ??
+          parsedError.error ??
+          `Anonymous session creation failed (${tokenRes.status})`,
+        debug: {
+          ...debugMeta,
+          upstreamStatus: tokenRes.status,
+          upstreamStatusText: tokenRes.statusText,
+          upstreamBody: rawError,
+        },
+      },
+      { status: tokenRes.status },
     )
   }
 
@@ -170,11 +221,31 @@ export async function POST(request: NextRequest) {
   const payload: AnonCookiePayload = {
     session_token: data.session_token!,
     access_token: data.access_token,
-    expires_at: Math.floor(Date.now() / 1000) + (data.expires_in ?? COOKIE_MAX_AGE_SECONDS),
+    expires_at:
+      Math.floor(Date.now() / 1000) + (data.expires_in ?? COOKIE_MAX_AGE_SECONDS),
     metadata: data.metadata ?? metadata,
   }
 
+  console.log(`[anon-session:${debugId}] CREATE succeeded`, {
+    hasAccessToken: Boolean(payload.access_token),
+    hasSessionToken: Boolean(payload.session_token),
+    expiresAt: payload.expires_at,
+  })
+
   const response = NextResponse.json({ metadata: payload.metadata ?? null })
   await writeAnonCookie(response, payload)
+  return response
+}
+
+// DELETE — clear the anonymous session cookie
+export async function DELETE() {
+  const response = new NextResponse(null, { status: 204 })
+  response.cookies.set(COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  })
   return response
 }
