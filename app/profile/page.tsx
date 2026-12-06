@@ -1,7 +1,13 @@
 import { redirect } from "next/navigation"
 import { Header } from "@/components/header"
 import { Button } from "@/components/ui/button"
-import { auth0 } from "@/lib/auth0"
+import {
+  auth0,
+  BOOKINGS_AUDIENCE,
+  STEPUP_SCOPE,
+  sessionHasScope,
+  buildStepUpUrl,
+} from "@/lib/auth0"
 import {
   listConnections,
   listConnectedAccounts,
@@ -23,6 +29,17 @@ export default async function ProfilePage() {
   const session = await auth0?.getSession()
   if (!session?.user) {
     redirect("/auth/login?returnTo=/profile")
+  }
+
+  // Skip interactive step-up on delegated/impersonated sessions (Auth0 rejects
+  // interactive prompts on impersonated sessions).
+  const actingAs = (session.user as { act?: { sub?: string } }).act
+  const hasStepUpScope = await sessionHasScope(
+    STEPUP_SCOPE,
+    BOOKINGS_AUDIENCE || undefined,
+  )
+  if (!hasStepUpScope && !actingAs) {
+    redirect(buildStepUpUrl("/profile"))
   }
 
   let profile: Profile | null = null

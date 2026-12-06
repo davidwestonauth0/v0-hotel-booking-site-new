@@ -5,7 +5,13 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Calendar, MapPin, Users, Hotel, ArrowRight } from "lucide-react"
-import { auth0 } from "@/lib/auth0"
+import {
+  auth0,
+  BOOKINGS_AUDIENCE,
+  STEPUP_SCOPE,
+  sessionHasScope,
+  buildStepUpUrl,
+} from "@/lib/auth0"
 import { listBookingsForCurrentUser } from "@/lib/api/bookings-client"
 import { AddToCalendarButton } from "@/components/add-to-calendar-button"
 
@@ -13,6 +19,17 @@ export default async function BookingsPage() {
   const session = await auth0?.getSession()
   if (!session?.user) {
     redirect("/auth/login?returnTo=/bookings")
+  }
+
+  // Skip interactive step-up on delegated/impersonated sessions (Auth0 rejects
+  // interactive prompts on impersonated sessions).
+  const actingAs = (session.user as { act?: { sub?: string } }).act
+  const hasStepUpScope = await sessionHasScope(
+    STEPUP_SCOPE,
+    BOOKINGS_AUDIENCE || undefined,
+  )
+  if (!hasStepUpScope && !actingAs) {
+    redirect(buildStepUpUrl("/bookings"))
   }
 
   const bookings = await listBookingsForCurrentUser()
@@ -57,7 +74,10 @@ export default async function BookingsPage() {
                           alt={booking.hotels.name}
                           className="w-full h-full object-cover"
                         />
-                        <Badge className="absolute top-4 right-4" variant={status === "upcoming" ? "default" : "secondary"}>
+                        <Badge
+                          className="absolute top-4 right-4"
+                          variant={status === "upcoming" ? "default" : "secondary"}
+                        >
                           {status === "upcoming" ? "Upcoming" : "Completed"}
                         </Badge>
                       </div>
@@ -65,7 +85,9 @@ export default async function BookingsPage() {
                       <div className="flex-1 p-6">
                         <div className="flex items-start justify-between mb-4">
                           <div>
-                            <h3 className="text-xl font-semibold text-foreground mb-1">{booking.hotels.name}</h3>
+                            <h3 className="text-xl font-semibold text-foreground mb-1">
+                              {booking.hotels.name}
+                            </h3>
                             <div className="flex items-center gap-1 text-muted-foreground text-sm">
                               <MapPin className="w-4 h-4" />
                               <span>{booking.hotels.location}</span>
@@ -73,7 +95,9 @@ export default async function BookingsPage() {
                           </div>
                           <div className="text-right">
                             <p className="text-sm text-muted-foreground">Booking ID</p>
-                            <p className="font-mono font-semibold text-xs">{booking.id.slice(0, 8)}</p>
+                            <p className="font-mono font-semibold text-xs">
+                              {booking.id.slice(0, 8)}
+                            </p>
                           </div>
                         </div>
 
@@ -118,10 +142,15 @@ export default async function BookingsPage() {
                         <div className="flex items-center justify-between pt-4 border-t">
                           <div>
                             <p className="text-sm text-muted-foreground">{booking.rooms.type}</p>
-                            <p className="text-2xl font-bold text-primary">£{booking.total_price}</p>
+                            <p className="text-2xl font-bold text-primary">
+                              £{booking.total_price}
+                            </p>
                           </div>
                           <div className="flex items-center gap-2">
-                            <AddToCalendarButton bookingId={booking.id} alreadyAdded={!!booking.calendar_event_id} />
+                            <AddToCalendarButton
+                              bookingId={booking.id}
+                              alreadyAdded={!!booking.calendar_event_id}
+                            />
                             <Link href={`/hotels/${booking.hotel_id}`}>
                               <Button variant="outline">View Hotel</Button>
                             </Link>
