@@ -4,6 +4,7 @@ import { decodeJwt } from "jose"
 import { AUTH0_DOMAIN } from "@/lib/mcp/config"
 import { BOOKINGS_AUDIENCE } from "@/lib/api/auth-bookings"
 import type { Booking, BookingWithDetails } from "@/lib/bookings"
+import { recordTokenExchange } from "@/lib/debug-token-log"
 
 const APP_BASE_URL =
   process.env.APP_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
@@ -92,6 +93,17 @@ async function exchangeUserTokenForBookings(userMcpToken: string): Promise<Excha
   const exchanged: ExchangedToken = {
     accessToken: body.access_token,
     expiresAt: Date.now() + body.expires_in * 1000,
+  }
+  try {
+    recordTokenExchange({
+      label: "MCP → Bookings (OBO)",
+      audience: BOOKINGS_AUDIENCE,
+      scope: "hotels:read hotels:write",
+      subjectSub: decodeJwt(userMcpToken).sub as string | undefined,
+      accessToken: exchanged.accessToken,
+    })
+  } catch {
+    /* best-effort debug log only, never block the real exchange on this */
   }
   tokenCache.set(cacheKey(userMcpToken), exchanged)
   return exchanged

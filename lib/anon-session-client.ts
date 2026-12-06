@@ -1,151 +1,123 @@
-// Browser-side calls to Auth0's (beta) Anonymous Sessions API, made directly
-// against the Auth0 domain rather than proxied through our server. This is
-// required for the cookie-based handoff to /authorize to work at all: Auth0
-// can only set its own-domain session cookie in the browser if the browser
-// itself calls Auth0 directly — a server-to-server call's Set-Cookie can
-// never land on Auth0's domain via our own response.
+// Browser-side anonymous session helpers — SDK migration version.
 //
-// Uses a dedicated public (no client_secret) Auth0 Application, since this
-// app's main login client is confidential and its secret must never reach
-// the browser. Configure NEXT_PUBLIC_AUTH0_DOMAIN and
-// NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID once that client exists and has
-// Anonymous Sessions enabled — until then these calls are silently skipped.
+// @auth0/nextjs-auth0 >= 4.33.0 natively manages anonymous session cookies and
+// auto-mints/attaches anon_transfer_token on every startInteractiveLogin call
+// (lib/auth0.ts: anonymousSession.enabled). This file calls our own
+// /api/anon-session server route, which handles Auth0 API calls server-side
+// and writes the SDK-compatible httpOnly encrypted cookie on our domain.
 //
-// Response field names (session_token/access_token) and the /anonymous/logout
-// request shape are best-effort per Auth0's (currently sparse) docs, pending
-// further live verification.
+// endAnonymousSession() calls the SDK's built-in /auth/anonymous-session/logout route.
 
-const ANON_SESSION_STORAGE_KEY = "auth0_anon_session_token"
-const ANON_ACCESS_TOKEN_STORAGE_KEY = "auth0_anon_access_token"
+const ANON_SESSION_METADATA_STORAGE_KEY = "auth0_anon_session_metadata"
+const ANON_SESSION_CHANGE_EVENT = "hotelzero:anon-session-change"
 
-// Requests an access token scoped for the bookings API, mirroring the
-// audience and scope lib/auth0.ts uses for authenticated login (minus
-// openid/profile/email/offline_access, since there's no user yet).
-const ANON_SESSION_SCOPE = "hotels:read hotels:write"
+// Legacy keys cleaned up on logout/migration from the old localStorage implementation.
+const LEGACY_ANON_SESSION_STORAGE_KEY = "auth0_anon_session_token"
+const LEGACY_ANON_ACCESS_TOKEN_STORAGE_KEY = "auth0_anon_access_token"
 
-function getDomain(): string {
-  return (process.env.NEXT_PUBLIC_AUTH0_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/+$/, "")
+function notifyAnonymousSessionChange(): void {
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new Event(ANON_SESSION_CHANGE_EVENT))
 }
 
-function getClientId(): string {
-  return process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID || ""
+export function onAnonymousSessionChange(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {}
+  window.addEventListener(ANON_SESSION_CHANGE_EVENT, callback)
+  return () => window.removeEventListener(ANON_SESSION_CHANGE_EVENT, callback)
 }
 
-function getAudience(): string {
-  // Exposed to the client bundle under this same name via next.config.mjs's
-  // `env` field (not NEXT_PUBLIC_-prefixed — it's the existing server-side
-  // var name, just made available client-side too).
-  return process.env.BOOKINGS_AUDIENCE || ""
-}
+// ── Local metadata cache (for dedup + debug display) ─────────────────────
 
-export function getStoredAnonymousSessionToken(): string | null {
+export function getStoredAnonymousSessionMetadata(): Record<string, string> | null {
   if (typeof window === "undefined") return null
-  return window.localStorage.getItem(ANON_SESSION_STORAGE_KEY)
+  const raw = window.localStorage.getItem(ANON_SESSION_METADATA_STORAGE_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as Record<string, string>
+  } catch {
+    return null
+  }
+}
+
+function setStoredAnonymousSessionMetadata(metadata: Record<string, string>): void {
+  if (typeof window === "undefined") return
+  window.localStorage.setItem(ANON_SESSION_METADATA_STORAGE_KEY, JSON.stringify(metadata))
 }
 
 export function clearAnonymousSessionToken(): void {
   if (typeof window === "undefined") return
-  window.localStorage.removeItem(ANON_SESSION_STORAGE_KEY)
-  window.localStorage.removeItem(ANON_ACCESS_TOKEN_STORAGE_KEY)
+  window.localStorage.removeItem(ANON_SESSION_METADATA_STORAGE_KEY)
+  window.localStorage.removeItem(LEGACY_ANON_SESSION_STORAGE_KEY)
+  window.localStorage.removeItem(LEGACY_ANON_ACCESS_TOKEN_STORAGE_KEY)
 }
 
-// The bookings-scoped access token for the current anonymous session, if any
-// (requires BOOKINGS_AUDIENCE to be set). Short-lived — callers should treat
-// a missing/expired token as "call syncAnonymousSession again".
-export function getStoredAnonymousAccessToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.localStorage.getItem(ANON_ACCESS_TOKEN_STORAGE_KEY)
-}
+// ── Session sync ──────────────────────────────────────────────────────────
 
-// Serializes all calls so a second call's existingToken read always happens
-// after the first call's response (and localStorage write) has fully
-// landed. Without this, two calls fired close together (e.g. the initial
-// sync on page load still in flight when a booking search is updated) can
-// both see no local token yet and both try to create a session — one
-// succeeds and sets Auth0's cookie, and by the time the other's request
-// actually reaches Auth0, that cookie makes it look like a continuation,
-// tripping "metadata cannot be provided when session_token is present" even
-// though our own request body never included session_token.
 let pendingSync: Promise<void> = Promise.resolve()
 
-export function syncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
-  pendingSync = pendingSync.then(() => doSyncAnonymousSession(metadata))
-  return pendingSync
-}
-
-// Creates a new anonymous session (with metadata, if given), or renews the
-// existing one. Metadata values must be strings — confirmed live against
-// Auth0 on a sibling tenant ("data/metadata/cart must be string").
-//
-// Metadata can only be set at session CREATION — confirmed live it cannot be
-// updated on an existing session ("metadata cannot be provided when
-// session_token is present" isn't a body-shape quirk, it's the actual rule).
-// So: no existing session_token → this is a fresh session, send metadata; an
-// existing session_token → this is a renewal, send the token and never
-// metadata. The cookie is fine to send either way (credentials: "include").
-async function doSyncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
-  const domain = getDomain()
-  const clientId = getClientId()
-  if (!domain || !clientId) return
-
-  const body: Record<string, unknown> = {
-    client_id: clientId,
-    audience: getAudience() || undefined,
-    scope: ANON_SESSION_SCOPE,
-  }
-  const existingToken = getStoredAnonymousSessionToken()
-  if (existingToken) {
-    body.session_token = existingToken
-  } else if (metadata) {
-    body.metadata = metadata
-  }
-
+async function doSyncMergedMetadata(patch: Record<string, string>): Promise<void> {
+  if (typeof window === "undefined") return
+  const existing = getStoredAnonymousSessionMetadata() ?? {}
+  const merged = { ...existing, ...patch }
   try {
-    // Only send Auth0's own-domain cookie on a renewal (we already have a
-    // local session_token). On a create call, explicitly omit it — a
-    // leftover cookie from an earlier session (e.g. one whose localStorage
-    // token got cleared without a matching /anonymous/logout, common during
-    // repeat testing) is itself a continuation signal Auth0 honors even
-    // though our body correctly has no session_token, tripping "metadata
-    // cannot be provided when session_token is present" on what we know is
-    // a genuinely fresh session.
-    const res = await fetch(`https://${domain}/anonymous/token`, {
+    const res = await fetch("/api/anon-session", {
       method: "POST",
-      credentials: existingToken ? "include" : "omit",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ metadata: merged }),
     })
-    if (!res.ok) return
-    const data = (await res.json()) as { session_token?: string; access_token?: string }
-    if (data.session_token) {
-      window.localStorage.setItem(ANON_SESSION_STORAGE_KEY, data.session_token)
-    }
-    if (data.access_token) {
-      window.localStorage.setItem(ANON_ACCESS_TOKEN_STORAGE_KEY, data.access_token)
+    if (res.ok) {
+      const data = (await res.json()) as { metadata?: Record<string, string> | null }
+      if (data.metadata) {
+        setStoredAnonymousSessionMetadata(data.metadata)
+      } else if (Object.keys(merged).length > 0) {
+        setStoredAnonymousSessionMetadata(merged)
+      }
+      notifyAnonymousSessionChange()
     }
   } catch {
     // Best-effort — personalization metadata, not required for booking to work.
   }
 }
 
-// Call once the user has an authenticated session, to close out the
-// anonymous session that preceded it (Auth0 doesn't auto-invalidate it).
-export async function endAnonymousSession(): Promise<void> {
-  const domain = getDomain()
-  const clientId = getClientId()
-  const token = getStoredAnonymousSessionToken()
-  if (!domain || !clientId || !token) return
+export function syncMergedMetadata(patch: Record<string, string>): Promise<void> {
+  pendingSync = pendingSync.then(() => doSyncMergedMetadata(patch))
+  return pendingSync
+}
 
+// Preserved for existing callers (AnonymousSessionInit and RoomSelection).
+// Calling with no args establishes the auth0_anon cookie on first visit;
+// calling with metadata merges & updates the existing session server-side.
+export function syncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
+  return syncMergedMetadata(metadata ?? {})
+}
+
+// ── Session cleanup ───────────────────────────────────────────────────────
+
+export async function endAnonymousSession(): Promise<void> {
+  if (typeof window === "undefined") return
   try {
-    await fetch(`https://${domain}/anonymous/logout`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: clientId, session_token: token }),
-    })
+    await fetch("/auth/anonymous-session/logout", { method: "POST" })
   } catch {
-    // Best-effort cleanup.
+    // Best-effort.
   } finally {
     clearAnonymousSessionToken()
+    notifyAnonymousSessionChange()
   }
+}
+
+// ── Transfer token & legacy stubs ─────────────────────────────────────────
+
+// No-op: the SDK auto-mints and attaches anon_transfer_token server-side
+// inside startInteractiveLogin whenever anonymousSession.enabled is true.
+export async function withAnonTransferToken(url: string): Promise<string> {
+  return url
+}
+
+// Stubs — the tokens now live in the httpOnly auth0_anon cookie server-side.
+export function getStoredAnonymousSessionToken(): string | null {
+  return null
+}
+
+export function getStoredAnonymousAccessToken(): string | null {
+  return null
 }

@@ -4,6 +4,8 @@ import { Inter } from "next/font/google"
 import { Auth0Provider } from "@auth0/nextjs-auth0/client";
 import { AgentDialog } from "@/components/agent/agent-dialog"
 import { AnonymousSessionInit } from "@/components/anonymous-session-init"
+import { GuestSessionDebug } from "@/components/guest-session-debug"
+import { AuthenticatedSessionDebug } from "@/components/authenticated-session-debug"
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"] })
@@ -27,10 +29,12 @@ export default function RootLayout({
   return (
     <html lang="en">
     <Auth0Provider>
-      <body className={`${inter.className} font-sans antialiased`}>
+<body className={`${inter.className} font-sans antialiased`}>
         {children}
         <AgentDialog />
+        <AuthenticatedSessionDebug />
         <AnonymousSessionInit />
+        <GuestSessionDebug />
       </body>
       </Auth0Provider>
     </html>
