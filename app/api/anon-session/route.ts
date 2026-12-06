@@ -71,14 +71,23 @@ async function writeAnonCookie(response: NextResponse, payload: AnonCookiePayloa
 
 async function anonTokenRequest(body: Record<string, unknown>): Promise<Response> {
   const domain = getDomain()
-  // Use the dedicated public application configured for Anonymous Sessions —
-  // falls back to AUTH0_CLIENT_ID if the main client has the feature enabled.
-  const clientId =
-    process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID ?? ""
+  const publicAnonClientId = process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID
+  const isDedicatedPublicClient = Boolean(
+    publicAnonClientId && publicAnonClientId !== process.env.AUTH0_CLIENT_ID
+  )
+  const clientId = isDedicatedPublicClient
+    ? publicAnonClientId!
+    : process.env.AUTH0_CLIENT_ID ?? ""
+  const clientSecret = isDedicatedPublicClient ? undefined : process.env.AUTH0_CLIENT_SECRET
+
   return fetch(`https://${domain}/anonymous/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: clientId, ...body }),
+    body: JSON.stringify({
+      client_id: clientId,
+      ...(clientSecret ? { client_secret: clientSecret } : {}),
+      ...body,
+    }),
   })
 }
 

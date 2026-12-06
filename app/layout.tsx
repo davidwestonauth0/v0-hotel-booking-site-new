@@ -1,8 +1,9 @@
 import type React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
-import { Auth0Provider } from "@auth0/nextjs-auth0/client"
 import { auth0 } from "@/lib/auth0"
+import { SessionUserProvider } from "@/components/session-user-provider"
+import { SessionRefresher } from "@/components/session-refresher"
 import { AgentDialog } from "@/components/agent/agent-dialog"
 import { AnonymousSessionInit } from "@/components/anonymous-session-init"
 import { GuestSessionDebug } from "@/components/guest-session-debug"
@@ -27,18 +28,20 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const session = await auth0.getSession()
-  const isAuthenticated = Boolean(session?.user)
+  const user = session?.user ?? null
+  const isAuthenticated = Boolean(user)
 
   return (
     <html lang="en">
       <body className={`${inter.className} font-sans antialiased`}>
-        <Auth0Provider user={session?.user}>
+        <SessionUserProvider user={user}>
+          <SessionRefresher />
           {children}
           <AgentDialog />
           {isAuthenticated && <AuthenticatedSessionDebug />}
           <AnonymousSessionInit isAuthenticated={isAuthenticated} />
           <GuestSessionDebug isAuthenticated={isAuthenticated} />
-        </Auth0Provider>
+        </SessionUserProvider>
       </body>
     </html>
   )

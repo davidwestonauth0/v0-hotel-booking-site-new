@@ -6,5 +6,14 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)"],
+  matcher: [
+    /*
+     * Match all request paths except for:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico, sitemap.xml, robots.txt (metadata files)
+     * - auth (handled by app/auth/[auth0]/route.ts in Node.js runtime)
+     */
+    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|auth).*)",
+  ],
 }
