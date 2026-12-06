@@ -6,17 +6,39 @@ import {
   listConnections,
   listConnectedAccounts,
   listAuthenticationMethods,
+  getProfile,
+  listConsents,
   type ConnectedAccountsConnection,
   type ConnectedAccount,
   type AuthenticationMethod,
+  type Profile,
+  type Consent,
 } from "@/lib/auth0-myaccount"
-import { ConnectedAccountsSection } from "@/components/connected-accounts-section"
+import { ProfileSection } from "@/components/profile-section"
 import { SecuritySection } from "@/components/security-section"
+import { ConnectedAccountsSection } from "@/components/connected-accounts-section"
+import { ConsentsSection } from "@/components/consents-section"
 
 export default async function ProfilePage() {
   const session = await auth0?.getSession()
   if (!session?.user) {
     redirect("/auth/login?returnTo=/profile")
+  }
+
+  let profile: Profile | null = null
+  let profileError: string | null = null
+  try {
+    profile = await getProfile()
+  } catch (err) {
+    profileError = err instanceof Error ? err.message : "Unknown error"
+  }
+
+  let authMethods: AuthenticationMethod[] = []
+  let authMethodsError: string | null = null
+  try {
+    authMethods = await listAuthenticationMethods()
+  } catch (err) {
+    authMethodsError = err instanceof Error ? err.message : "Unknown error"
   }
 
   let connections: ConnectedAccountsConnection[] = []
@@ -28,12 +50,12 @@ export default async function ProfilePage() {
     connectedAccountsError = err instanceof Error ? err.message : "Unknown error"
   }
 
-  let authMethods: AuthenticationMethod[] = []
-  let authMethodsError: string | null = null
+  let consents: Consent[] = []
+  let consentsError: string | null = null
   try {
-    authMethods = await listAuthenticationMethods()
+    consents = await listConsents()
   } catch (err) {
-    authMethodsError = err instanceof Error ? err.message : "Unknown error"
+    consentsError = err instanceof Error ? err.message : "Unknown error"
   }
 
   return (
@@ -44,19 +66,26 @@ export default async function ProfilePage() {
           <div className="flex items-center justify-between mb-8">
             <div>
               <h1 className="text-3xl font-bold text-foreground mb-1">My Profile</h1>
-              <p className="text-muted-foreground">Welcome back, {session.user.name || session.user.email}</p>
+              <p className="text-muted-foreground">
+                Welcome back, {session.user.name || session.user.email}
+              </p>
             </div>
-            {/* Plain <a> — /auth/login and /auth/logout are handled by the
-                Auth0 SDK middleware and return a redirect; a Next.js <Link>
-                would soft-fetch the RSC payload and swallow the redirect. */}
             <Button asChild variant="outline">
-              <a href="/auth/login?prompt_profile=manage&returnTo=/profile">Manage my account</a>
+              <a href="/auth/login?prompt_profile=manage&returnTo=/profile">
+                Manage my account
+              </a>
             </Button>
           </div>
 
           <div className="space-y-8">
+            <ProfileSection profile={profile} error={profileError} />
             <SecuritySection methods={authMethods} error={authMethodsError} />
-            <ConnectedAccountsSection connections={connections} accounts={accounts} error={connectedAccountsError} />
+            <ConnectedAccountsSection
+              connections={connections}
+              accounts={accounts}
+              error={connectedAccountsError}
+            />
+            <ConsentsSection consents={consents} error={consentsError} />
           </div>
         </div>
       </div>

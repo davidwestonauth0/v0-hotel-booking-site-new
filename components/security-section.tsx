@@ -22,6 +22,8 @@ import type { AuthenticationMethod } from "@/lib/auth0-myaccount"
 import { TotpEnrollmentDialog } from "@/components/totp-enrollment-dialog"
 import { PasskeyEnrollmentButton } from "@/components/passkey-enrollment-button"
 import { PhoneEnrollmentDialog } from "@/components/phone-enrollment-dialog"
+import { PasswordChangeDialog } from "@/components/password-change-dialog"
+import { PushEnrollmentDialog } from "@/components/push-enrollment-dialog"
 
 interface SecuritySectionProps {
   methods: AuthenticationMethod[]
@@ -33,11 +35,13 @@ const TYPE_LABELS: Record<string, string> = {
   phone: "Phone (SMS)",
   email: "Email",
   push: "Push notification",
+  "push-notification": "Push notification",
   webauthn_roaming: "Security key",
   webauthn_platform: "Passkey",
   passkey: "Passkey",
   recovery_code: "Recovery code",
   guardian: "Auth0 Guardian",
+  password: "Password",
 }
 
 function formatType(type: string): string {
@@ -79,23 +83,31 @@ export function SecuritySection({ methods, error }: SecuritySectionProps) {
           <h2 className="text-xl font-bold text-foreground">Security</h2>
         </div>
         {!error && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <PasswordChangeDialog />
             <PasskeyEnrollmentButton />
             <TotpEnrollmentDialog />
             <PhoneEnrollmentDialog />
+            <PushEnrollmentDialog />
           </div>
         )}
       </div>
 
       {error ? (
         <Card className="p-6">
-          <p className="text-sm text-muted-foreground">We couldn&apos;t load your authentication methods.</p>
+          <p className="text-sm text-muted-foreground">
+            We couldn&apos;t load your authentication methods.
+          </p>
           <p className="mt-2 text-xs text-muted-foreground font-mono break-words">{error}</p>
         </Card>
       ) : methods.length === 0 ? (
         <Card className="p-8 text-center">
-          <p className="text-muted-foreground">You don&apos;t have any additional authentication methods enrolled yet.</p>
-          <p className="text-sm text-muted-foreground mt-2">Use the buttons above to add a passkey or authenticator app.</p>
+          <p className="text-muted-foreground">
+            You don&apos;t have any additional authentication methods enrolled yet.
+          </p>
+          <p className="text-sm text-muted-foreground mt-2">
+            Use the buttons above to add a passkey or authenticator app.
+          </p>
         </Card>
       ) : (
         <Card className="p-0 gap-0 divide-y">
@@ -106,7 +118,9 @@ export function SecuritySection({ methods, error }: SecuritySectionProps) {
               <div key={method.id} className="flex items-start justify-between gap-4 p-4">
                 <div className="min-w-0">
                   <p className="font-semibold">{formatType(method.type)}</p>
-                  {identifier && <p className="text-sm text-muted-foreground break-words">{identifier}</p>}
+                  {identifier && (
+                    <p className="text-sm text-muted-foreground break-words">{identifier}</p>
+                  )}
                   {method.created_at && (
                     <p className="text-xs text-muted-foreground mt-1">
                       Added{" "}
@@ -118,27 +132,42 @@ export function SecuritySection({ methods, error }: SecuritySectionProps) {
                     </p>
                   )}
                 </div>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="ghost" size="sm" disabled={isPending} aria-label={`Remove ${formatType(method.type)}`}>
-                      {isPending ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Remove this authentication method?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        You&apos;ll no longer be able to use <span className="font-medium">{formatType(method.type)}</span>
-                        {identifier ? ` (${identifier})` : ""} to sign in. If this is your only second factor, removing
-                        it may weaken your account&apos;s security.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => handleRemove(method.id)}>Remove</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                {/* Password isn't removable like a second factor — users update it via PasswordChangeDialog above. */}
+                {method.type !== "password" && (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isPending}
+                        aria-label={`Remove ${formatType(method.type)}`}
+                      >
+                        {isPending ? (
+                          <Spinner className="h-4 w-4" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove this authentication method?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          You&apos;ll no longer be able to use{" "}
+                          <span className="font-medium">{formatType(method.type)}</span>
+                          {identifier ? ` (${identifier})` : ""} to sign in. If this is your only
+                          second factor, removing it may weaken your account&apos;s security.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => handleRemove(method.id)}>
+                          Remove
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
               </div>
             )
           })}
