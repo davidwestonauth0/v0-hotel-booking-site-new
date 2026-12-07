@@ -71,6 +71,7 @@ async function anonTokenRequest(
   const hasDedicatedClientId = Boolean(process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID)
   const clientId =
     process.env.NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID ?? process.env.AUTH0_CLIENT_ID ?? ""
+  const clientSecret = !hasDedicatedClientId ? process.env.AUTH0_CLIENT_SECRET : undefined
   const url = `https://${domain}/anonymous/token`
 
   const debugMeta = {
@@ -80,6 +81,7 @@ async function anonTokenRequest(
       ? "NEXT_PUBLIC_AUTH0_ANONYMOUS_CLIENT_ID"
       : "AUTH0_CLIENT_ID (fallback)",
     clientIdPrefix: clientId ? `${clientId.slice(0, 6)}…` : "(empty)",
+    hasClientSecret: Boolean(clientSecret),
     audience: body.audience ?? "(unset)",
     scope: body.scope ?? "(unset)",
     hasSessionToken: Boolean(body.session_token),
@@ -91,7 +93,11 @@ async function anonTokenRequest(
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: clientId, ...body }),
+    body: JSON.stringify({
+      client_id: clientId,
+      ...(clientSecret ? { client_secret: clientSecret } : {}),
+      ...body,
+    }),
   })
 
   return { res, debugMeta }

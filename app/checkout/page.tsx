@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useUser } from "@auth0/nextjs-auth0"
+import { useSessionUser as useUser } from "@/components/session-user-provider"
 import { Header } from "@/components/header"
 import { CheckoutForm } from "@/components/checkout-form"
 

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useUser } from "@auth0/nextjs-auth0/client" // Updated import path
+import { useSessionUser as useUser } from "@/components/session-user-provider"
 import { Button } from "@/components/ui/button"
 import { Hotel, User } from "lucide-react"
 

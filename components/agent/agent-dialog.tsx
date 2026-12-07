@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useUser } from "@auth0/nextjs-auth0/client"
+import { useSessionUser as useUser } from "@/components/session-user-provider"
 import { Button } from "@/components/ui/button"
 import { Bot, X } from "lucide-react"
 import { AgentChat } from "@/components/agent/agent-chat"

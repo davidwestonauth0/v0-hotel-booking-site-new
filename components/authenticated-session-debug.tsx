@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useUser } from "@auth0/nextjs-auth0/client"
+import { useSessionUser as useUser } from "@/components/session-user-provider"
 import { TokenValue } from "@/components/debug-token-value"
 
 // Debug panel showing the current session's own tokens (id/access, plus
@@ -106,7 +106,11 @@ export function AuthenticatedSessionDebug() {
         <div className="max-h-[80vh] w-80 overflow-y-auto rounded-lg border border-sky-300 bg-sky-50 p-3 shadow-lg text-sky-950">
           <div className="mb-2 flex items-center justify-between">
             <span className="font-semibold">Authenticated session (debug)</span>
-            <button type="button" onClick={() => setOpen(false)} className="text-sky-700 hover:text-sky-950">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-sky-700 hover:text-sky-950"
+            >
               ✕
             </button>
           </div>
@@ -180,11 +184,19 @@ export function AuthenticatedSessionDebug() {
                   <div key={entry.id} className="rounded border border-sky-200 bg-white/60 p-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-medium">{entry.label}</span>
-                      <span className="text-sky-700">{new Date(entry.at).toLocaleTimeString()}</span>
+                      <span className="text-sky-700">
+                        {new Date(entry.at).toLocaleTimeString()}
+                      </span>
                     </div>
-                    {entry.subjectSub && <p className="break-all text-sky-700">subject: {entry.subjectSub}</p>}
-                    {entry.audience && <p className="break-all text-sky-700">audience: {entry.audience}</p>}
-                    {entry.scope && <p className="break-all text-sky-700">scope: {entry.scope}</p>}
+                    {entry.subjectSub && (
+                      <p className="break-all text-sky-700">subject: {entry.subjectSub}</p>
+                    )}
+                    {entry.audience && (
+                      <p className="break-all text-sky-700">audience: {entry.audience}</p>
+                    )}
+                    {entry.scope && (
+                      <p className="break-all text-sky-700">scope: {entry.scope}</p>
+                    )}
                     {entry.accessToken ? (
                       <p className="break-all">
                         <TokenValue token={entry.accessToken} linkClassName="hover:text-sky-700" />
