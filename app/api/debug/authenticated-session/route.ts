@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { auth0 } from "@/lib/auth0"
+import { auth0, BOOKINGS_AUDIENCE } from "@/lib/auth0"
 import { getMyAccountToken, getAudience as getMyAccountAudience } from "@/lib/auth0-myaccount"
 
 export const dynamic = "force-dynamic"
@@ -21,30 +21,40 @@ export async function GET() {
 
   let accessToken: string | null = null
   let accessTokenError: string | null = null
+  let scope: string | null = session.tokenSet?.scope ?? null
+  let audience: string | null = session.tokenSet?.audience ?? (BOOKINGS_AUDIENCE || null)
+  let expiresAt: number | null = session.tokenSet?.expiresAt ?? null
+
   try {
     const tokenSet = await auth0.getAccessToken()
     accessToken = tokenSet.token
+    scope = tokenSet.scope ?? scope
+    expiresAt = tokenSet.expiresAt ?? expiresAt
   } catch (err) {
     accessTokenError = err instanceof Error ? err.message : "Failed to get access token"
   }
 
-  let myAccountToken: string | null = null
-  let myAccountTokenError: string | null = null
+  let mrrtToken: string | null = null
+  let mrrtError: string | null = null
   try {
-    myAccountToken = await getMyAccountToken()
+    mrrtToken = await getMyAccountToken()
   } catch (err) {
-    myAccountTokenError = err instanceof Error ? err.message : "Failed to get My Account token"
+    mrrtError = err instanceof Error ? err.message : "Failed to get My Account token"
   }
 
   return NextResponse.json({
     session: {
-      user: session.user,
+      sub: session.user.sub ?? null,
+      email: session.user.email ?? null,
       idToken: session.tokenSet?.idToken ?? null,
       accessToken,
       accessTokenError,
-      myAccountAudience: getMyAccountAudience(),
-      myAccountToken,
-      myAccountTokenError,
+      scope,
+      audience,
+      expiresAt,
+      mrrtToken,
+      mrrtAudience: getMyAccountAudience(),
+      mrrtError,
     },
   })
 }
