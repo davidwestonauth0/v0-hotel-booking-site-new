@@ -1,13 +1,13 @@
 "use client"
 
 import type React from "react"
-
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { GuestLoginPrompt } from "@/components/guest-login-prompt"
 import { submitBooking, submitGuestBooking } from "@/app/checkout/actions"
 
 interface CheckoutFormProps {
@@ -24,6 +24,17 @@ interface CheckoutFormProps {
   user: any
 }
 
+function formatInitialAddress(raw: unknown): string {
+  if (!raw) return ""
+  if (typeof raw === "string") return raw
+  if (typeof raw === "object") {
+    return Object.values(raw as Record<string, unknown>)
+      .filter((v) => typeof v === "string" && v.trim().length > 0)
+      .join(", ")
+  }
+  return ""
+}
+
 export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
   const router = useRouter()
   const [formData, setFormData] = useState({
@@ -31,12 +42,12 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     lastName: user?.family_name || "",
     email: user?.email || "",
     phone: user?.phone || "",
-    address: user?.home_address || "",
+    address: formatInitialAddress(user?.home_address),
   })
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const [isGuest, setIsGuest] = useState(!user)
+  const [isGuest] = useState(!user)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,7 +88,9 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
 
       if (!isGuest) {
         const returnTo = `/booking-confirmation?id=${bookingId}`
-        window.location.href = "/auth/login?scope=confirm:booking openid profile email offline_access hotels:read hotels:write&returnTo=" + encodeURIComponent(returnTo)
+        window.location.href =
+          "/auth/login?scope=confirm:booking openid profile email offline_access hotels:read hotels:write&returnTo=" +
+          encodeURIComponent(returnTo)
       } else {
         router.push(`/booking-confirmation?id=${bookingId}`)
       }
@@ -88,13 +101,14 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     }
   }
 
-
   return (
     <div className="max-w-4xl mx-auto">
       <h1 className="text-3xl font-bold text-foreground mb-8">Complete Your Booking</h1>
 
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2">
+          {!user && <GuestLoginPrompt initialEmail={formData.email} returnTo="/checkout" />}
+
           <Card className="p-6">
             <h2 className="text-xl font-bold text-foreground mb-4">Guest Information</h2>
 
@@ -143,22 +157,22 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                 />
               </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="address">Address</Label>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    value={Object.values(formData.address)}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    required
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="address">Address</Label>
+                <Input
+                  id="address"
+                  type="text"
+                  value={formData.address}
+                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                  required
+                />
+              </div>
 
               {isGuest && (
                 <div className="bg-secondary p-4 rounded-lg">
                   <p className="text-sm text-muted-foreground">
-                    💡 Booking as a guest? You'll have the option to create an account after completing your reservation
-                    to manage your bookings.
+                    💡 Booking as a guest? You&apos;ll have the option to create an account after
+                    completing your reservation to manage your bookings.
                   </p>
                 </div>
               )}
