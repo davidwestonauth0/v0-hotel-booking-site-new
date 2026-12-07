@@ -5,11 +5,17 @@ import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MapPin, Star } from "lucide-react"
 import { searchHotels } from "@/lib/hotels"
+import { RecordBrowsingCity } from "@/components/record-browsing-city"
 
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ destination?: string; checkIn?: string; checkOut?: string; guests?: string }>
+  searchParams: Promise<{
+    destination?: string
+    checkIn?: string
+    checkOut?: string
+    guests?: string
+  }>
 }) {
   const { destination, checkIn, checkOut, guests } = await searchParams
 
@@ -21,6 +27,7 @@ export default async function SearchPage({
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <RecordBrowsingCity city={destination} />
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <SearchBar />
@@ -29,8 +36,10 @@ export default async function SearchPage({
         {checkIn && checkOut && (
           <div className="mb-6 p-4 bg-card rounded-lg border">
             <p className="text-sm text-muted-foreground">
-              Showing results for <span className="font-semibold text-foreground">{checkIn}</span> to{" "}
-              <span className="font-semibold text-foreground">{checkOut}</span> • {guests || "2"} guests
+              Showing results for{" "}
+              <span className="font-semibold text-foreground">{checkIn}</span> to{" "}
+              <span className="font-semibold text-foreground">{checkOut}</span> ·{" "}
+              {guests || "2"} guests
             </p>
           </div>
         )}
@@ -58,7 +67,9 @@ export default async function SearchPage({
                     <Star className="w-4 h-4 fill-primary text-primary" />
                     <span className="font-semibold text-foreground">{hotel.rating}</span>
                   </div>
-                  <span className="text-sm text-muted-foreground">({hotel.reviews_count} reviews)</span>
+                  <span className="text-sm text-muted-foreground">
+                    ({hotel.reviews_count} reviews)
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <div>
@@ -78,7 +89,9 @@ export default async function SearchPage({
         </div>
 
         {hotels.length === 0 && (
-          <p className="text-center text-muted-foreground py-12">No hotels matched your search — try different dates or a broader destination.</p>
+          <p className="text-center text-muted-foreground py-12">
+            No hotels matched your search — try different dates or a broader destination.
+          </p>
         )}
       </main>
     </div>

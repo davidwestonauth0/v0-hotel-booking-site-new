@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { Header } from "@/components/header"
 import { HotelDetails } from "@/components/hotel-details"
 import { RoomSelection } from "@/components/room-selection"
+import { RecordBrowsingCity } from "@/components/record-browsing-city"
 import { getHotelById } from "@/lib/hotels"
 
 export default async function HotelPage({
@@ -22,6 +23,7 @@ export default async function HotelPage({
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <RecordBrowsingCity city={hotel.location} />
       <main>
         <HotelDetails hotel={hotel} checkIn={checkIn} checkOut={checkOut} guests={guests} />
         <RoomSelection hotel={hotel} checkIn={checkIn} checkOut={checkOut} guests={guests} />

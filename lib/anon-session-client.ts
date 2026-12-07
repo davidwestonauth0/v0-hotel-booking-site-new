@@ -1,19 +1,8 @@
-// Browser-side anonymous session helpers — SDK migration version.
-//
-// @auth0/nextjs-auth0 >= 4.33.0 natively manages anonymous session cookies and
-// auto-mints/attaches anon_transfer_token on every startInteractiveLogin call
-// (lib/auth0.ts: anonymousSession.enabled). This file calls our own
-// /api/anon-session server route, which handles Auth0 API calls server-side
-// and writes the SDK-compatible httpOnly encrypted cookie on our domain.
-//
-// endAnonymousSession() calls the SDK's built-in /auth/anonymous-session/logout route.
+"use client"
 
 const ANON_SESSION_METADATA_STORAGE_KEY = "auth0_anon_session_metadata"
 const ANON_SESSION_CHANGE_EVENT = "hotelzero:anon-session-change"
-
-// Legacy keys cleaned up on logout/migration from the old localStorage implementation.
-const LEGACY_ANON_SESSION_STORAGE_KEY = "auth0_anon_session_token"
-const LEGACY_ANON_ACCESS_TOKEN_STORAGE_KEY = "auth0_anon_access_token"
+const MAX_CITIES = 10
 
 function notifyAnonymousSessionChange(): void {
   if (typeof window === "undefined") return
@@ -44,80 +33,113 @@ function setStoredAnonymousSessionMetadata(metadata: Record<string, string>): vo
   window.localStorage.setItem(ANON_SESSION_METADATA_STORAGE_KEY, JSON.stringify(metadata))
 }
 
-export function clearAnonymousSessionToken(): void {
-  if (typeof window === "undefined") return
-  window.localStorage.removeItem(ANON_SESSION_METADATA_STORAGE_KEY)
-  window.localStorage.removeItem(LEGACY_ANON_SESSION_STORAGE_KEY)
-  window.localStorage.removeItem(LEGACY_ANON_ACCESS_TOKEN_STORAGE_KEY)
-}
-
 // ── Session sync ──────────────────────────────────────────────────────────
 
-let pendingSync: Promise<void> = Promise.resolve()
-
-async function doSyncMergedMetadata(patch: Record<string, string>): Promise<void> {
-  if (typeof window === "undefined") return
-  const existing = getStoredAnonymousSessionMetadata() ?? {}
-  const merged = { ...existing, ...patch }
-  try {
-    const res = await fetch("/api/anon-session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ metadata: merged }),
-    })
-    if (res.ok) {
-      const data = (await res.json()) as { metadata?: Record<string, string> | null }
-      if (data.metadata) {
-        setStoredAnonymousSessionMetadata(data.metadata)
-      } else if (Object.keys(merged).length > 0) {
-        setStoredAnonymousSessionMetadata(merged)
+export function syncMergedMetadata(patch: Record<string, string>): void {
+  void (async () => {
+    const existing = getStoredAnonymousSessionMetadata() ?? {}
+    const merged = { ...existing, ...patch }
+    try {
+      const res = await fetch("/api/anon-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ metadata: merged }),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { metadata?: Record<string, string> }
+        setStoredAnonymousSessionMetadata(data.metadata ?? merged)
+        notifyAnonymousSessionChange()
       }
-      notifyAnonymousSessionChange()
+    } catch {
+      // Best-effort — personalization metadata, not required for browsing.
     }
-  } catch {
-    // Best-effort — personalization metadata, not required for booking to work.
+  })()
+}
+
+export function syncAnonymousSession(metadata?: Record<string, string>): void {
+  if (metadata) {
+    syncMergedMetadata(metadata)
+    return
   }
+  void (async () => {
+    try {
+      const res = await fetch("/api/anon-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { metadata?: Record<string, string> | null }
+        if (data.metadata) setStoredAnonymousSessionMetadata(data.metadata)
+        notifyAnonymousSessionChange()
+      }
+    } catch {
+      // Best-effort.
+    }
+  })()
 }
-
-export function syncMergedMetadata(patch: Record<string, string>): Promise<void> {
-  pendingSync = pendingSync.then(() => doSyncMergedMetadata(patch))
-  return pendingSync
-}
-
-// Preserved for existing callers (AnonymousSessionInit and RoomSelection).
-// Calling with no args establishes the auth0_anon cookie on first visit;
-// calling with metadata merges & updates the existing session server-side.
-export function syncAnonymousSession(metadata?: Record<string, string>): Promise<void> {
-  return syncMergedMetadata(metadata ?? {})
-}
-
-// ── Session cleanup ───────────────────────────────────────────────────────
 
 export async function endAnonymousSession(): Promise<void> {
   if (typeof window === "undefined") return
   try {
-    await fetch("/auth/anonymous-session/logout", { method: "POST" })
+    await fetch("/api/anon-session", { method: "DELETE" })
+    window.localStorage.removeItem(ANON_SESSION_METADATA_STORAGE_KEY)
+    notifyAnonymousSessionChange()
   } catch {
     // Best-effort.
-  } finally {
-    clearAnonymousSessionToken()
-    notifyAnonymousSessionChange()
   }
 }
 
-// ── Transfer token & legacy stubs ─────────────────────────────────────────
+// ── City browsing capture ─────────────────────────────────────────────────
 
-// No-op: the SDK auto-mints and attaches anon_transfer_token server-side
-// inside startInteractiveLogin whenever anonymousSession.enabled is true.
-export async function withAnonTransferToken(url: string): Promise<string> {
-  return url
+function normalizeCity(raw: string): string {
+  // Turns "London, UK" or "  edinburgh , Scotland " into "London" / "Edinburgh"
+  const primary = raw.split(",")[0]?.trim() ?? ""
+  if (!primary) return ""
+  return primary
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ")
 }
 
-// Stubs — the tokens now live in the httpOnly auth0_anon cookie server-side.
-export function getStoredAnonymousSessionToken(): string | null {
-  return null
+function parseCities(raw: string | undefined): string[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+      : []
+  } catch {
+    return []
+  }
 }
 
-export function getStoredAnonymousAccessToken(): string | null {
-  return null
+export function getStoredBrowsingCities(): string[] {
+  return parseCities(getStoredAnonymousSessionMetadata()?.cities)
+}
+
+/**
+ * Records a city the guest is browsing. Updates `current_city` and appends
+ * to the distinct `cities` list (capped at 10, oldest dropped). Skips the
+ * network call if `current_city` is already set to this city and it's
+ * already in `cities`.
+ */
+export function recordBrowsingCity(rawCity: string): void {
+  const city = normalizeCity(rawCity)
+  if (!city) return
+
+  const cached = getStoredAnonymousSessionMetadata()
+  const existingCities = parseCities(cached?.cities)
+  const alreadyCurrent = cached?.current_city?.toLowerCase() === city.toLowerCase()
+  const alreadyInList = existingCities.some((c) => c.toLowerCase() === city.toLowerCase())
+
+  if (alreadyCurrent && alreadyInList) return
+
+  const deduped = existingCities.filter((c) => c.toLowerCase() !== city.toLowerCase())
+  const updated = [...deduped, city].slice(-MAX_CITIES)
+
+  syncMergedMetadata({
+    current_city: city,
+    cities: JSON.stringify(updated),
+  })
 }
