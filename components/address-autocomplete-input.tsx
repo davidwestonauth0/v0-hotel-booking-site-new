@@ -34,6 +34,15 @@ function loadGoogleMapsScript(apiKey: string): Promise<void> {
       resolve()
     }
 
+    // Google calls this when the key is rejected (bad referrer, Places API not enabled,
+    // billing off). Without it the widget just silently never shows suggestions.
+    ;(window as unknown as Record<string, () => void>).gm_authFailure = () => {
+      console.error(
+        "[address-autocomplete] Google Maps rejected the API key — check that Places API is enabled, " +
+          "billing is on, and this origin is allowed by the key's HTTP referrer restrictions.",
+      )
+    }
+
     const script = document.createElement("script")
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       apiKey,

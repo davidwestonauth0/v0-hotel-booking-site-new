@@ -58,6 +58,7 @@ export async function startPasskeyRegistration(options: {
 }): Promise<PasskeyStartResponse> {
   const body: Record<string, unknown> = { client_id: getClientId() }
   if (process.env.AUTH0_CLIENT_SECRET) body.client_secret = process.env.AUTH0_CLIENT_SECRET
+  if (process.env.AUTH0_PASSKEY_REALM) body.realm = process.env.AUTH0_PASSKEY_REALM
   const profile: Record<string, string> = {}
   if (options.email) profile.email = options.email
   if (options.name) profile.name = options.name

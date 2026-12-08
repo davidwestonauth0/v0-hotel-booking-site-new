@@ -28,6 +28,7 @@ export async function startPasskeyLogin(): Promise<PasskeyLoginChallenge> {
     body: JSON.stringify({
       client_id: getClientId(),
       client_secret: process.env.AUTH0_CLIENT_SECRET ?? "",
+      ...(process.env.AUTH0_PASSKEY_REALM ? { realm: process.env.AUTH0_PASSKEY_REALM } : {}),
     }),
   })
 
