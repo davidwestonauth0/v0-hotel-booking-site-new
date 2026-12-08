@@ -94,7 +94,9 @@ export function AddressAutocompleteInput({
   onAddressSelectRef.current = onAddressSelect
 
   useEffect(() => {
-    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+    // trim(): a pasted env value with a trailing space/newline would be URL-encoded
+    // into the script src and rejected by Google as an invalid key.
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim().replace(/^["']|["']$/g, "")
     if (!apiKey) {
       console.warn(
         "[address-autocomplete] NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is not set — falling back to plain text input.",
