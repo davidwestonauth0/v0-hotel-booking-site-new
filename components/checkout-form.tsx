@@ -1,13 +1,15 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { startAuthentication } from "@simplewebauthn/browser"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { GuestLoginPrompt } from "@/components/guest-login-prompt"
+import { AddressAutocompleteInput } from "@/components/address-autocomplete-input"
 import { submitBooking, submitGuestBooking } from "@/app/checkout/actions"
 
 interface CheckoutFormProps {
@@ -24,30 +26,110 @@ interface CheckoutFormProps {
   user: any
 }
 
-function formatInitialAddress(raw: unknown): string {
-  if (!raw) return ""
-  if (typeof raw === "string") return raw
-  if (typeof raw === "object") {
-    return Object.values(raw as Record<string, unknown>)
-      .filter((v) => typeof v === "string" && v.trim().length > 0)
-      .join(", ")
+function parseInitialAddress(raw: unknown) {
+  if (!raw) {
+    return { addressLine1: "", addressLine2: "", city: "", county: "", postcode: "" }
   }
-  return ""
+  if (typeof raw === "string") {
+    return { addressLine1: raw, addressLine2: "", city: "", county: "", postcode: "" }
+  }
+  const obj = raw as Record<string, unknown>
+  return {
+    addressLine1: String(obj.street_address ?? obj.address_line1 ?? ""),
+    addressLine2: String(obj.address_line2 ?? ""),
+    city: String(obj.locality ?? obj.city ?? ""),
+    county: String(obj.region ?? obj.state ?? ""),
+    postcode: String(obj.postal_code ?? ""),
+  }
 }
 
 export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
   const router = useRouter()
+  const isLoggedIn = Boolean(user)
+  const hasStartedPasskeyLoginRef = useRef(false)
+
+  const initialAddr = parseInitialAddress(user?.home_address)
   const [formData, setFormData] = useState({
     firstName: user?.given_name || "",
     lastName: user?.family_name || "",
     email: user?.email || "",
     phone: user?.phone || "",
-    address: formatInitialAddress(user?.home_address),
+    addressLine1: initialAddr.addressLine1,
+    addressLine2: initialAddr.addressLine2,
+    city: initialAddr.city,
+    county: initialAddr.county,
+    postcode: initialAddr.postcode,
   })
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [isGuest] = useState(!user)
+
+  // Silently check whether this browser has a discoverable passkey for this site
+  // and surface it in the browser's native autofill dropdown on the Email field
+  // (autoComplete="username webauthn"). Passive enhancement only: any failure
+  // or dismissal is swallowed and the guest form remains fully usable.
+  useEffect(() => {
+    if (isLoggedIn) return
+    if (typeof window === "undefined") return
+
+    // Guard against React Strict Mode's dev double-invoke starting two
+    // overlapping conditional-mediation requests.
+    if (hasStartedPasskeyLoginRef.current) return
+    hasStartedPasskeyLoginRef.current = true
+
+    const pkCredential = window.PublicKeyCredential as unknown as {
+      isConditionalMediationAvailable?: () => Promise<boolean>
+    }
+    if (typeof pkCredential?.isConditionalMediationAvailable !== "function") return
+    const checkConditionalMediationAvailable = pkCredential.isConditionalMediationAvailable
+
+    let isMounted = true
+
+    async function attemptPasskeyLogin() {
+      try {
+        const available = await checkConditionalMediationAvailable()
+        if (!available || !isMounted) return
+
+        const startRes = await fetch("/api/auth/passkey/login/start", { method: "POST" })
+        const startBody = (await startRes.json()) as {
+          data?: { auth_session: string; authn_params_public_key: unknown }
+          error?: string
+        }
+        if (!startRes.ok || !startBody.data || !isMounted) return
+
+        const credential = await startAuthentication({
+          optionsJSON: startBody.data.authn_params_public_key as Parameters<
+            typeof startAuthentication
+          >[0]["optionsJSON"],
+          useBrowserAutofill: true,
+        })
+        if (!isMounted) return
+
+        const completeRes = await fetch("/api/auth/passkey/login/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            auth_session: startBody.data.auth_session,
+            authn_response: credential,
+            return_to: "/checkout",
+          }),
+        })
+        const completeBody = (await completeRes.json()) as { redirect_url?: string }
+        if (!completeRes.ok || !completeBody.redirect_url || !isMounted) return
+
+        window.location.assign(completeBody.redirect_url)
+      } catch {
+        // No passkey chosen, unsupported, or cancelled — nothing to do.
+      }
+    }
+
+    void attemptPasskeyLogin()
+
+    return () => {
+      isMounted = false
+    }
+  }, [isLoggedIn])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,6 +137,16 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     setIsSubmitting(true)
 
     try {
+      const formattedAddress = [
+        formData.addressLine1,
+        formData.addressLine2,
+        formData.city,
+        formData.county,
+        formData.postcode,
+      ]
+        .filter(Boolean)
+        .join(", ")
+
       const input = {
         hotelId: bookingDetails.hotelId,
         roomId: bookingDetails.roomId,
@@ -80,6 +172,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
         JSON.stringify({
           ...bookingDetails,
           ...formData,
+          address: formattedAddress,
           bookingId,
           isGuest,
         }),
@@ -113,6 +206,20 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
             <h2 className="text-xl font-bold text-foreground mb-4">Guest Information</h2>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="your@email.com"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  required
+                  disabled={!!user}
+                  autoComplete="username webauthn"
+                />
+              </div>
+
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="firstName">First Name</Label>
@@ -135,18 +242,6 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  required
-                  disabled={!!user}
-                />
-              </div>
-
-              <div className="space-y-2">
                 <Label htmlFor="phone">Phone Number</Label>
                 <Input
                   id="phone"
@@ -158,14 +253,71 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="address">Address</Label>
-                <Input
-                  id="address"
-                  type="text"
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                <Label htmlFor="addressLine1">Address</Label>
+                <AddressAutocompleteInput
+                  id="addressLine1"
                   required
+                  value={formData.addressLine1}
+                  onChange={(value) => setFormData((prev) => ({ ...prev, addressLine1: value }))}
+                  onAddressSelect={(address) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      addressLine1: address.address_line1,
+                      city: address.city || prev.city,
+                      county: address.state || prev.county,
+                      postcode: address.postal_code || prev.postcode,
+                    }))
+                  }}
+                  placeholder="Start typing your UK street address…"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="addressLine2">Apartment, suite, etc. (optional)</Label>
+                <Input
+                  id="addressLine2"
+                  value={formData.addressLine2}
+                  onChange={(e) => setFormData({ ...formData, addressLine2: e.target.value })}
+                />
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="city">Town / City</Label>
+                  <Input
+                    id="city"
+                    required
+                    value={formData.city}
+                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="county">County (optional)</Label>
+                  <Input
+                    id="county"
+                    value={formData.county}
+                    onChange={(e) => setFormData({ ...formData, county: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="postcode">Postcode</Label>
+                  <Input
+                    id="postcode"
+                    required
+                    value={formData.postcode}
+                    onChange={(e) =>
+                      setFormData({ ...formData, postcode: e.target.value.toUpperCase() })
+                    }
+                    autoComplete="postal-code"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="country">Country</Label>
+                  <Input id="country" value="United Kingdom" disabled readOnly />
+                </div>
               </div>
 
               {isGuest && (
@@ -179,7 +331,12 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
 
               {error && <p className="text-sm text-destructive">{error}</p>}
 
-              <Button type="submit" size="lg" className="w-full font-semibold" disabled={isSubmitting}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full font-semibold"
+                disabled={isSubmitting}
+              >
                 {isSubmitting ? "Booking..." : "Complete Booking"}
               </Button>
             </form>
