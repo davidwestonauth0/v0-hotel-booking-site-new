@@ -64,6 +64,7 @@ export async function completePasskeyLogin(options: {
         ? JSON.parse(options.authnResponse)
         : options.authnResponse,
     scope: "openid profile email offline_access",
+    ...(process.env.AUTH0_PASSKEY_REALM ? { realm: process.env.AUTH0_PASSKEY_REALM } : {}),
   })
 
   if (!res.ok) {

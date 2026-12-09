@@ -17,6 +17,7 @@ import { Auth0Interrupt, TokenVaultInterrupt } from "@auth0/ai/interrupts"
 import { auth0 } from "@/lib/auth0"
 import { openMcpSession } from "@/lib/agent/mcp-client"
 import { addBookingToCalendarTool } from "@/lib/agent/calendar-tool"
+import { createGuestHotelTools, startGuestLoginTool } from "@/lib/agent/guest-tools"
 
 // Use LiteLLM (pointed at Claude) when running locally; fall back to Gemini on Vercel.
 const agentModel = process.env.VERCEL
@@ -47,24 +48,51 @@ Conversation style:
 - Always show prices in GBP (£).`
 }
 
+function buildGuestSystemPrompt() {
+  return `You are HotelZero's AI booking assistant, helping guests search for and book hotels across the UK.
+
+The guest is browsing without being signed in.
+
+You have access to:
+- search_hotels / get_hotel_details to find hotels and room options.
+- start_guest_login to start the sign-in flow once the guest is ready to book.
+
+Booking:
+- Booking requires sign-in — there is no guest booking through this assistant.
+- Once the guest has chosen a hotel, room type, dates and number of guests, call start_guest_login. Pass along their email/name if they've already mentioned it. Don't ask for anything else first.
+- After calling start_guest_login, briefly tell them to use one of the sign-in options that just appeared, then wait.
+- Do not offer calendar bookings or booking lookups — those need a signed-in account.
+
+Conversation style:
+- Be warm, concise, and helpful.
+- Ask for one piece of missing information at a time.
+- Always show prices in GBP (£).`
+}
+
 export async function POST(req: Request) {
   if (!auth0) {
     return Response.json({ error: "Auth0 not configured" }, { status: 503 })
   }
   const session = await auth0.getSession()
-  if (!session?.user) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const user = session?.user ?? null
 
   const { id, messages } = (await req.json()) as { id?: string; messages: UIMessage[] }
   setAIContext({ threadID: id ?? crypto.randomUUID() })
 
-  const mcpSession = await openMcpSession()
+  // Guests have no session, so the MCP session (which needs an Auth0 access
+  // token) is never opened for them — they get Supabase-backed browse tools
+  // plus start_guest_login, which makes the chat render sign-in options.
+  const mcpSession = user ? await openMcpSession() : null
 
-  const tools: Record<string, Tool> = {
-    ...mcpSession.tools,
-    add_booking_to_calendar: addBookingToCalendarTool as Tool,
-  }
+  const tools: Record<string, Tool> = mcpSession
+    ? {
+        ...mcpSession.tools,
+        add_booking_to_calendar: addBookingToCalendarTool as Tool,
+      }
+    : {
+        ...createGuestHotelTools(),
+        start_guest_login: startGuestLoginTool,
+      }
 
   const stream = createUIMessageStream<UIMessage>({
     originalMessages: messages,
@@ -73,7 +101,9 @@ export async function POST(req: Request) {
         const modelMessages = await convertToModelMessages(messages)
         const result = streamText({
           model: agentModel,
-          system: buildSystemPrompt(session.user as { name?: string; email?: string; sub: string }),
+          system: user
+            ? buildSystemPrompt(user as { name?: string; email?: string; sub: string })
+            : buildGuestSystemPrompt(),
           messages: modelMessages,
           tools,
           stopWhen: stepCountIs(15),
@@ -114,7 +144,7 @@ export async function POST(req: Request) {
       return `Agent error: ${(err as Error).message}`
     }),
     onFinish: async () => {
-      await mcpSession.close()
+      await mcpSession?.close()
     },
   })
 

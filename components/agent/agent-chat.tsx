@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge"
 import { Bot, User, Loader2, Send, Sparkles, CalendarPlus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TokenVaultConsent } from "@/components/auth0-ai/TokenVault"
+import { GuestLoginPrompt } from "@/components/guest-login-prompt"
+import { consumePersistedAgentChat, persistAgentChatBeforeRedirect } from "@/lib/agent/chat-persistence"
+import type { UIMessage } from "ai"
 
 const SUGGESTED_QUERIES = [
   "Find me a hotel in London for 2 guests",
@@ -24,6 +27,7 @@ const TOOL_LABELS: Record<string, string> = {
   book_hotel: "Booking hotel",
   get_customer_bookings: "Looking up bookings",
   add_booking_to_calendar: "Adding to calendar",
+  start_guest_login: "Sign-in required",
 }
 
 function ToolCallBubble({ toolName, state }: { toolName: string; state: string }) {
@@ -45,12 +49,39 @@ function ToolCallBubble({ toolName, state }: { toolName: string; state: string }
 export function AgentChat() {
   const [input, setInput] = useState("")
   const bottomRef = useRef<HTMLDivElement>(null)
+  // Resuming after a guest sign-in redirect (lib/agent/chat-persistence.ts) —
+  // consumed once on first render; later re-renders find this populated.
+  const resumeRef = useRef<{ id: string; messages: UIMessage[]; wasResumed: boolean } | null>(null)
+  if (resumeRef.current === null) {
+    const persisted = consumePersistedAgentChat()
+    resumeRef.current = persisted
+      ? { id: persisted.id, messages: persisted.messages, wasResumed: true }
+      : { id: crypto.randomUUID(), messages: [], wasResumed: false }
+  }
+  const hasSentResumeNudgeRef = useRef(false)
+
   const { messages, sendMessage, status, toolInterrupt } = useInterruptions((handler) =>
     useChat({
+      id: resumeRef.current!.id,
+      messages: resumeRef.current!.messages,
       transport: new DefaultChatTransport({ api: "/api/agent" }),
       onError: handler((err) => console.error("[agent]", err)),
     }),
   )
+
+  // Passed to GuestLoginPrompt — called right before any sign-in redirect so
+  // the transcript survives the round trip.
+  const handleBeforeRedirect = () => {
+    persistAgentChatBeforeRedirect(resumeRef.current!.id, messages)
+  }
+
+  // After sign-in the restored transcript has the full pending booking
+  // context — this nudges the model to act on it now the server sees a session.
+  useEffect(() => {
+    if (!resumeRef.current?.wasResumed || hasSentResumeNudgeRef.current) return
+    hasSentResumeNudgeRef.current = true
+    sendMessage({ text: "I've signed in — please continue with my booking." })
+  }, [sendMessage])
 
   const isLoading = status === "streaming" || status === "submitted"
 
@@ -114,6 +145,22 @@ export function AgentChat() {
                         <div key={index} className="text-sm leading-relaxed whitespace-pre-wrap">
                           {part.text}
                         </div>
+                      )
+                    }
+                    if (isToolUIPart(part) && getToolName(part) === "start_guest_login") {
+                      const out = part.state === "output-available" ? (part.output as { email?: string }) : null
+                      return out ? (
+                        <GuestLoginPrompt
+                          key={index}
+                          initialEmail={out.email ?? ""}
+                          returnTo="/?agent_login=1"
+                          onBeforeRedirect={handleBeforeRedirect}
+                          title="Sign in to book"
+                          description="Use a passkey or an emailed code — I'll pick up right where we left off."
+                          className="p-3 mt-2 bg-background border-border"
+                        />
+                      ) : (
+                        <ToolCallBubble key={index} toolName="start_guest_login" state={part.state} />
                       )
                     }
                     if (isToolUIPart(part)) {

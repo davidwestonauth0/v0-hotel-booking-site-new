@@ -14,6 +14,13 @@ export function getDomain(): string {
   return issuerUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")
 }
 
+// The Management API isn't served on a custom domain. Falls back to
+// getDomain() for tenants without a custom domain, where it's already canonical.
+export function getCanonicalDomain(): string {
+  const canonical = process.env.AUTH0_CANONICAL_DOMAIN || ""
+  return canonical ? canonical.replace(/^https?:\/\//, "").replace(/\/+$/, "") : getDomain()
+}
+
 export const auth0 = new Auth0Client({
   // Stateful Supabase session store — enables Back-Channel Logout
   // (deleteByLogoutToken) and keeps session cookies small.

@@ -1,14 +1,25 @@
 "use client"
 
-import { useState } from "react"
-import { useSessionUser as useUser } from "@/components/session-user-provider"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Bot, X } from "lucide-react"
 import { AgentChat } from "@/components/agent/agent-chat"
 
 export function AgentDialog() {
   const [open, setOpen] = useState(false)
-  const { user, isLoading } = useUser()
+
+  // A guest's sign-in redirect (passkey / OTP / plain Auth0 login — see
+  // GuestLoginPrompt) lands back with ?agent_login=1. AgentChat restores the
+  // transcript from sessionStorage, so reopening the dialog here is what lets
+  // the guest see the restore and auto-continue happen.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has("agent_login")) return
+    setOpen(true)
+    params.delete("agent_login")
+    const query = params.toString()
+    window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""))
+  }, [])
 
   return (
     <>
@@ -27,17 +38,7 @@ export function AgentDialog() {
             <Bot className="h-5 w-5 text-primary" />
             <span className="font-semibold">Booking Assistant</span>
           </div>
-
-          {isLoading ? null : user ? (
-            <AgentChat />
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <p className="text-sm text-muted-foreground">Sign in to chat with the booking assistant.</p>
-              <a href="/auth/login?returnTo=/">
-                <Button size="sm">Sign In</Button>
-              </a>
-            </div>
-          )}
+          <AgentChat />
         </div>
       )}
     </>

@@ -13,6 +13,12 @@ import { usePasskeySignup, type PasskeySignupIdentifier } from "@/hooks/use-pass
 interface GuestLoginPromptProps {
   initialEmail?: string
   returnTo?: string
+  /** Called right before any sign-in path navigates away (lets callers persist state). */
+  onBeforeRedirect?: () => void
+  /** Overrides the card heading/description and outer spacing — used by the agent chat. */
+  title?: string
+  description?: string
+  className?: string
 }
 
 type Step =
@@ -33,6 +39,10 @@ const IDENTIFIER_LABEL: Record<PasskeySignupIdentifier, string> = {
 export function GuestLoginPrompt({
   initialEmail = "",
   returnTo = "/checkout",
+  onBeforeRedirect,
+  title = "Have an account or want faster checkout?",
+  description = "Sign in or create an account with a passkey or email code — or fill in your details below to book as a guest.",
+  className = "p-6 mb-6 bg-secondary/40 border-border",
 }: GuestLoginPromptProps) {
   const [step, setStep] = useState<Step>("idle")
   const [email, setEmail] = useState(initialEmail)
@@ -44,6 +54,7 @@ export function GuestLoginPrompt({
 
   const passkeySignup = usePasskeySignup({
     onSuccess: (redirectUrl) => {
+      onBeforeRedirect?.()
       window.location.assign(redirectUrl)
     },
     onError: (message, kind) => {
@@ -85,6 +96,7 @@ export function GuestLoginPrompt({
       }
 
       setStep("done")
+      onBeforeRedirect?.()
       window.location.assign(completeBody.redirect_url)
     } catch (err) {
       setStep("idle")
@@ -138,6 +150,7 @@ export function GuestLoginPrompt({
         throw new Error(body.error ?? `Verification failed (${res.status})`)
       }
       setStep("done")
+      onBeforeRedirect?.()
       window.location.assign(body.redirect_url)
     } catch (err) {
       setStep("otp-sent")
@@ -168,15 +181,10 @@ export function GuestLoginPrompt({
   }
 
   return (
-    <Card className="p-6 mb-6 bg-secondary/40 border-border">
+    <Card className={className}>
       <div className="mb-3">
-        <h2 className="text-lg font-bold text-foreground">
-          Have an account or want faster checkout?
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Sign in or create an account with a passkey or email code — or fill in your details below
-          to book as a guest.
-        </p>
+        <h2 className="text-lg font-bold text-foreground">{title}</h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
 
       {passkeySignup.status === "awaiting-codes" ? (
@@ -359,7 +367,7 @@ export function GuestLoginPrompt({
             Sign up with passkey
           </Button>
           <Button asChild type="button" variant="ghost" size="sm">
-            <a href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}>
+            <a href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`} onClick={() => onBeforeRedirect?.()}>
               <LogIn className="h-4 w-4 mr-2" />
               Other sign-in options
             </a>

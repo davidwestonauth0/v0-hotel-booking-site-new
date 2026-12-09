@@ -99,6 +99,7 @@ export async function completePasskeyRegistration(options: {
     body.verification = options.verification
   }
   if (process.env.AUTH0_CLIENT_SECRET) body.client_secret = process.env.AUTH0_CLIENT_SECRET
+  if (process.env.AUTH0_PASSKEY_REALM) body.realm = process.env.AUTH0_PASSKEY_REALM
 
   const res = await fetchTokenWithDpop(`https://${getDomain()}/oauth/token`, body)
 
