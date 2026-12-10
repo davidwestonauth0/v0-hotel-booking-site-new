@@ -10,6 +10,7 @@ import { GuestSessionDebug } from "@/components/guest-session-debug"
 import { AuthenticatedSessionDebug } from "@/components/authenticated-session-debug"
 import { ProviderToggleDebug } from "@/components/provider-toggle-debug"
 import { ConnectionConfigDebug } from "@/components/connection-config-debug"
+import { PoppyContextDebug } from "@/components/poppy-context-debug"
 import "./globals.css"
 
 export const dynamic = "force-dynamic"
@@ -52,6 +53,7 @@ export default async function RootLayout({
           <GuestSessionDebug isAuthenticated={isAuthenticated} />
           <ProviderToggleDebug />
           <ConnectionConfigDebug />
+          <PoppyContextDebug />
         </SessionUserProvider>
       </body>
     </html>

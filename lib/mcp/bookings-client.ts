@@ -140,6 +140,39 @@ async function callBookingsApi<T>(
   return (await res.json()) as T
 }
 
+/**
+ * Calls /api/bookings with a bearer token that's already scoped to
+ * BOOKINGS_AUDIENCE (e.g. a CIBA-issued token from a high-value approval) —
+ * no OBO exchange, unlike mcpCreateBooking().
+ */
+async function callBookingsApiWithBearerToken<T>(
+  accessToken: string,
+  call: { method: "GET" | "POST"; body?: unknown },
+): Promise<T> {
+  const url = `${APP_BASE_URL}/api/bookings`
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+    Accept: "application/json",
+  }
+  let body: BodyInit | undefined
+  if (call.body !== undefined) {
+    headers["Content-Type"] = "application/json"
+    body = JSON.stringify(call.body)
+  }
+  const res = await fetch(url, { method: call.method, headers, body, cache: "no-store" })
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`
+    try {
+      const errBody = (await res.json()) as { error?: string; error_description?: string }
+      detail = errBody.error_description || errBody.error || detail
+    } catch {
+      /* ignore */
+    }
+    throw new Error(`Bookings API call failed: ${detail}`)
+  }
+  return (await res.json()) as T
+}
+
 export interface McpCreateBookingInput {
   hotelId: string
   roomId: string
@@ -158,4 +191,15 @@ export async function mcpCreateBooking(userMcpToken: string, input: McpCreateBoo
 export async function mcpListBookings(userMcpToken: string): Promise<BookingWithDetails[]> {
   const json = await callBookingsApi<{ bookings: BookingWithDetails[] }>(userMcpToken, { method: "GET" })
   return json.bookings ?? []
+}
+
+export async function createBookingWithBearerToken(
+  accessToken: string,
+  input: McpCreateBookingInput,
+): Promise<Booking> {
+  const json = await callBookingsApiWithBearerToken<{ booking: Booking }>(accessToken, {
+    method: "POST",
+    body: input,
+  })
+  return json.booking
 }

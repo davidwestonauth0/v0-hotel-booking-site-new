@@ -4,6 +4,16 @@ import { z } from "zod"
 import { searchHotelsForAgent, getHotelDetailsForAgent } from "./tools"
 import { mcpCreateBooking, mcpListBookings } from "./bookings-client"
 import { auth0Mcp } from "./auth0"
+import { startCibaRequest, pollCibaRequest } from "./ciba"
+import { storePendingBooking, getPendingBooking, clearPendingBooking } from "./pending-bookings"
+import { getHotelById } from "@/lib/hotels"
+
+const BOOKING_APPROVAL_THRESHOLD = Number(process.env.BOOKING_APPROVAL_THRESHOLD ?? "500")
+
+function nightsBetween(checkIn: string, checkOut: string): number {
+  const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime()
+  return Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)))
+}
 
 const searchHotelsSchema = {
   location: z.string().optional().describe("City or region to search in, e.g. 'London' or 'Scotland'"),
@@ -24,6 +34,12 @@ const bookHotelSchema = {
 } as const
 
 const getCustomerBookingsSchema = {} as const
+
+const confirmApprovedBookingSchema = {
+  auth_req_id: z
+    .string()
+    .describe("The auth_req_id returned by book_hotel when approval was required."),
+} as const
 
 function jsonContent(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] }
@@ -93,7 +109,8 @@ export function registerTools(server: McpServer) {
         if (!authInfo.extra.email) {
           return errorContent(new Error("Your access token doesn't include an email claim required to book."))
         }
-        const booking = await mcpCreateBooking(authInfo.token, {
+
+        const bookingInput = {
           hotelId: args.hotel_id,
           roomId: args.room_id,
           checkIn: args.check_in,
@@ -101,12 +118,110 @@ export function registerTools(server: McpServer) {
           guests: args.guests,
           guestName: authInfo.extra.name ?? authInfo.extra.email,
           guestEmail: authInfo.extra.email,
-        })
+        }
+
+        const hotel = await getHotelById(args.hotel_id)
+        const room = hotel?.rooms.find((r) => r.id === args.room_id)
+        const nights = nightsBetween(args.check_in, args.check_out)
+        const estimatedTotal = (room?.price ?? 0) * nights
+
+        if (estimatedTotal > BOOKING_APPROVAL_THRESHOLD) {
+          const ciba = await startCibaRequest({
+            userSub: authInfo.extra.sub,
+            total: estimatedTotal,
+            itemCount: nights,
+          })
+
+          storePendingBooking(ciba.auth_req_id, {
+            userSub: authInfo.extra.sub,
+            bookingInput,
+            total: estimatedTotal,
+            expiresAt: Date.now() + ciba.expires_in * 1000,
+          })
+
+          return jsonContent({
+            requires_approval: true,
+            auth_req_id: ciba.auth_req_id,
+            expires_in: ciba.expires_in,
+            estimated_total: estimatedTotal,
+            message:
+              `Stay total £${estimatedTotal.toFixed(2)} exceeds the approval limit. ` +
+              `An approval email has been sent to the account holder. ` +
+              `Ask them to approve it, then call confirm_approved_booking with ` +
+              `auth_req_id "${ciba.auth_req_id}".`,
+          })
+        }
+
+        const booking = await mcpCreateBooking(authInfo.token, bookingInput)
         return jsonContent(booking)
       } catch (error) {
         return errorContent(error)
       }
     }),
+  )
+
+  server.registerTool(
+    "confirm_approved_booking",
+    {
+      title: "Confirm Approved Booking",
+      description:
+        "Checks whether a high-value booking has been approved by the account holder " +
+        "via email, then places the booking if so. Call this after book_hotel returns " +
+        "requires_approval: true, once the user tells you they have approved the request.",
+      inputSchema: confirmApprovedBookingSchema,
+      annotations: { readOnlyHint: false },
+    },
+    auth0Mcp.requireScopes<typeof confirmApprovedBookingSchema>(
+      ["hotels:write"],
+      async (args, { authInfo }) => {
+        try {
+          const pending = getPendingBooking(args.auth_req_id)
+          if (!pending) {
+            return errorContent(
+              new Error(
+                "No pending booking found for this auth_req_id — it may have expired. " +
+                  "Please start over with book_hotel.",
+              ),
+            )
+          }
+
+          if (pending.userSub !== authInfo.extra.sub) {
+            return errorContent(new Error("This booking belongs to a different user."))
+          }
+
+          const poll = await pollCibaRequest(args.auth_req_id)
+
+          if (poll.status === "pending") {
+            return jsonContent({
+              status: "pending",
+              message:
+                "Approval is still pending — the account holder has not yet responded " +
+                "to the email. Try again after they confirm.",
+            })
+          }
+
+          if (poll.status === "denied") {
+            clearPendingBooking(args.auth_req_id)
+            return jsonContent({
+              status: "denied",
+              message: `Booking was declined: ${poll.reason}`,
+            })
+          }
+
+          // Approved — place the booking using the caller's fresh MCP token.
+          clearPendingBooking(args.auth_req_id)
+          const booking = await mcpCreateBooking(authInfo.token, pending.bookingInput)
+          return jsonContent({
+            success: true,
+            status: "approved",
+            booking,
+            message: "Booking approved and confirmed successfully.",
+          })
+        } catch (error) {
+          return errorContent(error)
+        }
+      },
+    ),
   )
 
   server.registerTool(

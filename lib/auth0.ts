@@ -1,6 +1,7 @@
 import { Auth0Client } from "@auth0/nextjs-auth0/server"
 import { NextResponse } from "next/server"
 import { authSessionStore } from "@/lib/auth0-session-store"
+import { poppyConfig } from "@/lib/poppy-config"
 
 export const BOOKINGS_AUDIENCE = process.env.BOOKINGS_AUDIENCE || ""
 
@@ -37,6 +38,8 @@ export const auth0 = new Auth0Client({
     audience: BOOKINGS_AUDIENCE || undefined,
     scope: SESSION_SCOPE,
   },
+
+  poppy: { config: poppyConfig },
 
   async beforeSessionSaved(session, idToken) {
     console.log(idToken)

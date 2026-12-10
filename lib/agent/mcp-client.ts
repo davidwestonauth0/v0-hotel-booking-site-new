@@ -22,7 +22,7 @@ interface McpSessionTools {
   close: () => Promise<void>
 }
 
-async function getMcpAccessToken(): Promise<string> {
+export async function getMcpAccessToken(): Promise<string> {
   if (!auth0) throw new Error("Auth0 is not configured")
   if (!MCP_AUDIENCE) throw new Error("MCP_AUDIENCE is not configured")
   const result = await auth0.getAccessToken({

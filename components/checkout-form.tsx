@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { GuestLoginPrompt } from "@/components/guest-login-prompt"
+import { InlineEmailOtp } from "@/components/inline-email-otp"
 import { AddressAutocompleteInput } from "@/components/address-autocomplete-input"
 import { submitBooking, submitGuestBooking } from "@/app/checkout/actions"
 
@@ -218,6 +219,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   disabled={!!user}
                   autoComplete="username webauthn"
                 />
+                {!user && <InlineEmailOtp email={formData.email} returnTo="/checkout" />}
               </div>
 
               <div className="grid md:grid-cols-2 gap-4">
