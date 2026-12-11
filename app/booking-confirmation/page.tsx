@@ -87,9 +87,9 @@ function ConfirmationContent() {
               </Button>
             </Link>
             {user && (
-              <Link href="/bookings">
+              <a href="/bookings">
                 <Button size="lg">View My Bookings</Button>
-              </Link>
+              </a>
             )}
           </div>
         </div>

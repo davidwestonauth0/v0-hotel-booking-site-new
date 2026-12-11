@@ -29,13 +29,13 @@ export function Header() {
                 {user ? (
                   /* --- LOGGED IN STATE --- */
                   <>
-                    <Link href="/bookings" className="text-foreground hover:text-primary transition-colors">
+                    <a href="/bookings" className="text-foreground hover:text-primary transition-colors">
                       My Bookings
-                    </Link>
+                    </a>
 
-                    <Link href="/profile" className="text-foreground hover:text-primary transition-colors">
+                    <a href="/profile" className="text-foreground hover:text-primary transition-colors">
                       Profile
-                    </Link>
+                    </a>
 
                     <Button variant="outline" size="sm" onClick={() => (window.location.href = "/auth/logout")}>
                       Sign Out
