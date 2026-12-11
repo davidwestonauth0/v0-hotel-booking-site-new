@@ -4,18 +4,22 @@ import { useState } from "react"
 import { Loader2, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { saveGuestProfile } from "@/app/checkout/actions"
+import type { GuestProfile } from "@/lib/guest-profile"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 
 interface InlineEmailOtpProps {
   email: string
   returnTo?: string
   onBeforeRedirect?: () => void
+  /** Checkout details carried onto the new account at sign-up. */
+  profile?: GuestProfile
 }
 
 type Step = "idle" | "sending" | "sent" | "verifying" | "done"
 
 /** Sits directly under an email field: verify the email with an OTP to log in or register. */
-export function InlineEmailOtp({ email, returnTo = "/checkout", onBeforeRedirect }: InlineEmailOtpProps) {
+export function InlineEmailOtp({ email, returnTo = "/checkout", onBeforeRedirect, profile }: InlineEmailOtpProps) {
   const [step, setStep] = useState<Step>("idle")
   const [authSession, setAuthSession] = useState<string | null>(null)
   const [code, setCode] = useState("")
@@ -27,6 +31,7 @@ export function InlineEmailOtp({ email, returnTo = "/checkout", onBeforeRedirect
     }
     setStep("sending")
     try {
+      if (profile) await saveGuestProfile(profile).catch(() => {})
       const res = await fetch("/api/auth/otp/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

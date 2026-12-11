@@ -57,6 +57,65 @@ async function getManagementApiToken(): Promise<string> {
   return cachedToken.token
 }
 
+async function patchUser(userId: string, body: Record<string, unknown>): Promise<void> {
+  const token = await getManagementApiToken()
+  const domain = getCanonicalDomain()
+
+  const res = await fetch(`https://${domain}/api/v2/users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { message?: string; error?: string }
+    throw new ManagementApiError(
+      err.message ?? err.error ?? `Failed to update user (${res.status})`,
+      res.status,
+    )
+  }
+}
+
+export interface AddressUpdate {
+  street?: string
+  city?: string
+  county?: string
+  postcode?: string
+  country?: string
+  givenName?: string
+  familyName?: string
+  phone?: string
+}
+
+// Writes whatever address parts are provided as flat custom fields plus a
+// nested `address` object in user_metadata (same shape as the Maison app, which
+// the tenant Post-Login Action reads at token-issuance time). Empty parts are
+// omitted rather than blanked, so nothing depends on any single field (e.g. city).
+// given_name/family_name are top-level Auth0 profile fields, not metadata.
+export async function updateUserAddress(userId: string, address: AddressUpdate): Promise<void> {
+  const parts = {
+    street: address.street,
+    city: address.city,
+    county: address.county,
+    postcode: address.postcode,
+    country: address.country,
+  }
+  const flat = Object.fromEntries(Object.entries(parts).filter(([, v]) => v)) as Record<string, string>
+  const metadata: Record<string, unknown> = { ...flat }
+  if (address.phone) metadata.phone = address.phone
+  if (Object.keys(flat).length > 0) {
+    metadata.address = { ...flat, ...(flat.city && { town: flat.city }) }
+  }
+
+  const body: Record<string, unknown> = {
+    ...(address.givenName && { given_name: address.givenName }),
+    ...(address.familyName && { family_name: address.familyName }),
+  }
+  if (Object.keys(metadata).length > 0) body.user_metadata = metadata
+  if (Object.keys(body).length === 0) return
+  await patchUser(userId, body)
+}
+
 // --- Debug widget: toggle custom email/phone providers on/off ---
 // Backs components/store/provider-toggle-debug.tsx. Both providers are
 // tenant-wide settings (not user-scoped), so unlike everything else in this

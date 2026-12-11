@@ -3,6 +3,7 @@
 import { cookies } from "next/headers"
 import { createBookingForCurrentUser, type CreateBookingInput } from "@/lib/api/bookings-client"
 import { createBooking } from "@/lib/bookings"
+import { setGuestProfileCookie, type GuestProfile } from "@/lib/guest-profile"
 
 export type SubmitBookingResult =
   | { ok: true; booking_id: string }
@@ -58,4 +59,14 @@ export async function submitGuestBooking(input: CreateBookingInput): Promise<Sub
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Failed to create booking" }
   }
+}
+
+/**
+ * Stashes the guest's checkout details in a short-lived httpOnly cookie so a
+ * later passkey/OTP sign-up can write them to the new Auth0 profile before the
+ * session is established (see lib/guest-profile.ts).
+ */
+export async function saveGuestProfile(profile: GuestProfile): Promise<void> {
+  if (!profile.firstName && !profile.street && !profile.postcode && !profile.phone) return
+  await setGuestProfileCookie(profile)
 }

@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { GuestLoginPrompt } from "@/components/guest-login-prompt"
 import { InlineEmailOtp } from "@/components/inline-email-otp"
 import { AddressAutocompleteInput } from "@/components/address-autocomplete-input"
-import { submitBooking, submitGuestBooking } from "@/app/checkout/actions"
+import { submitBooking, submitGuestBooking, saveGuestProfile } from "@/app/checkout/actions"
 
 interface CheckoutFormProps {
   bookingDetails: {
@@ -27,20 +27,25 @@ interface CheckoutFormProps {
   user: any
 }
 
-function parseInitialAddress(raw: unknown) {
-  if (!raw) {
-    return { addressLine1: "", addressLine2: "", city: "", county: "", postcode: "" }
-  }
+function parseInitialAddress(user: any) {
+  // Flat custom claims emitted by the tenant Action (street/city/county/postcode)
+  // take part alongside the OIDC `address` claim and the legacy `home_address`.
+  let raw: any = user?.address ?? user?.home_address
   if (typeof raw === "string") {
-    return { addressLine1: raw, addressLine2: "", city: "", county: "", postcode: "" }
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      raw = { street_address: raw }
+    }
   }
-  const obj = raw as Record<string, unknown>
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+  const pick = (...vals: unknown[]) => String(vals.find((v) => typeof v === "string" && v) ?? "")
   return {
-    addressLine1: String(obj.street_address ?? obj.address_line1 ?? ""),
-    addressLine2: String(obj.address_line2 ?? ""),
-    city: String(obj.locality ?? obj.city ?? ""),
-    county: String(obj.region ?? obj.state ?? ""),
-    postcode: String(obj.postal_code ?? ""),
+    addressLine1: pick(obj.street_address, obj.street, obj.address_line1, user?.street),
+    addressLine2: pick(obj.address_line2),
+    city: pick(obj.locality, obj.city, obj.town, user?.city),
+    county: pick(obj.region, obj.state, obj.county, user?.county),
+    postcode: pick(obj.postal_code, obj.postcode, user?.postcode),
   }
 }
 
@@ -49,12 +54,12 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
   const isLoggedIn = Boolean(user)
   const hasStartedPasskeyLoginRef = useRef(false)
 
-  const initialAddr = parseInitialAddress(user?.home_address)
+  const initialAddr = parseInitialAddress(user)
   const [formData, setFormData] = useState({
     firstName: user?.given_name || "",
     lastName: user?.family_name || "",
     email: user?.email || "",
-    phone: user?.phone || "",
+    phone: user?.phone || user?.phone_number || "",
     addressLine1: initialAddr.addressLine1,
     addressLine2: initialAddr.addressLine2,
     city: initialAddr.city,
@@ -65,6 +70,17 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [isGuest] = useState(!user)
+
+  const guestProfile = {
+    firstName: formData.firstName,
+    lastName: formData.lastName,
+    phone: formData.phone,
+    street: formData.addressLine1,
+    city: formData.city,
+    county: formData.county,
+    postcode: formData.postcode,
+    country: "GB",
+  }
 
   // Silently check whether this browser has a discoverable passkey for this site
   // and surface it in the browser's native autofill dropdown on the Email field
@@ -158,6 +174,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
         guestEmail: formData.email,
       }
 
+      if (isGuest) await saveGuestProfile(guestProfile).catch(() => {})
       const result = isGuest ? await submitGuestBooking(input) : await submitBooking(input)
       if (!result.ok) {
         if ("needsLogin" in result) {
@@ -201,7 +218,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
 
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2">
-          {!user && <GuestLoginPrompt initialEmail={formData.email} returnTo="/checkout" />}
+          {!user && <GuestLoginPrompt initialEmail={formData.email} returnTo="/checkout" profile={guestProfile} />}
 
           <Card className="p-6">
             <h2 className="text-xl font-bold text-foreground mb-4">Guest Information</h2>
@@ -219,7 +236,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   disabled={!!user}
                   autoComplete="username webauthn"
                 />
-                {!user && <InlineEmailOtp email={formData.email} returnTo="/checkout" />}
+                {!user && <InlineEmailOtp email={formData.email} returnTo="/checkout" profile={guestProfile} />}
               </div>
 
               <div className="grid md:grid-cols-2 gap-4">
@@ -285,10 +302,9 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
 
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="city">Town / City</Label>
+                  <Label htmlFor="city">Town / City (optional)</Label>
                   <Input
                     id="city"
-                    required
                     value={formData.city}
                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                   />

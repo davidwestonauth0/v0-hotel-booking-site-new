@@ -76,6 +76,8 @@ export async function verifyOtpAndBridgeSession(options: {
   authSession: string
   otp: string
   returnTo: string
+  /** Runs with the Auth0 user id BEFORE the session-transfer redirect is built. */
+  onVerified?: (sub: string) => Promise<void>
 }): Promise<string> {
   const clientIp = await getRequestClientIp()
   const res = await fetchTokenWithDpop(
@@ -108,9 +110,20 @@ export async function verifyOtpAndBridgeSession(options: {
     )
   }
 
-  const tokens = parsed as { refresh_token?: string }
+  const tokens = parsed as { refresh_token?: string; id_token?: string }
   if (!tokens.refresh_token) {
     throw new OtpSignupError("OTP verification did not return a refresh_token")
+  }
+
+  if (options.onVerified && tokens.id_token) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(tokens.id_token.split(".")[1] ?? "", "base64url").toString("utf8"),
+      ) as { sub?: string }
+      if (payload.sub) await options.onVerified(payload.sub)
+    } catch (err) {
+      console.error("[otp-signup] onVerified failed:", err)
+    }
   }
 
   return bridgeRefreshTokenToSessionUrl(tokens.refresh_token, options.returnTo)

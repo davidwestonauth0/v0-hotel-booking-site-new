@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { saveGuestProfile } from "@/app/checkout/actions"
+import type { GuestProfile } from "@/lib/guest-profile"
 import { usePasskeySignup, type PasskeySignupIdentifier } from "@/hooks/use-passkey-signup"
 
 interface GuestLoginPromptProps {
@@ -19,6 +21,8 @@ interface GuestLoginPromptProps {
   title?: string
   description?: string
   className?: string
+  /** Checkout details carried onto the new account at sign-up. */
+  profile?: GuestProfile
 }
 
 type Step =
@@ -43,6 +47,7 @@ export function GuestLoginPrompt({
   title = "Have an account or want faster checkout?",
   description = "Sign in or create an account with a passkey or email code — or fill in your details below to book as a guest.",
   className = "p-6 mb-6 bg-secondary/40 border-border",
+  profile,
 }: GuestLoginPromptProps) {
   const [step, setStep] = useState<Step>("idle")
   const [email, setEmail] = useState(initialEmail)
@@ -115,6 +120,7 @@ export function GuestLoginPrompt({
     }
     setStep("otp-starting")
     try {
+      if (profile) await saveGuestProfile(profile).catch(() => {})
       const res = await fetch("/api/auth/otp/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -158,11 +164,12 @@ export function GuestLoginPrompt({
     }
   }
 
-  function startPasskeySignup() {
+  async function startPasskeySignup() {
     if (!email.trim()) {
       toast.error("Please enter your email address")
       return
     }
+    if (profile) await saveGuestProfile(profile).catch(() => {})
     setVerificationCodes({})
     void passkeySignup.start({ email: email.trim(), returnTo })
   }

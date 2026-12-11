@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { verifyOtpAndBridgeSession, OtpSignupError } from "@/lib/auth0-otp-signup"
+import { syncGuestProfileToAuth0 } from "@/lib/guest-profile"
 
 export async function POST(request: NextRequest) {
   let body: { auth_session?: string; otp?: string; return_to?: string }
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
       authSession: body.auth_session,
       otp: body.otp,
       returnTo: body.return_to ?? claimUrl,
+      onVerified: syncGuestProfileToAuth0,
     })
     return NextResponse.json({ redirect_url })
   } catch (err) {

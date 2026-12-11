@@ -67,9 +67,9 @@ export const auth0 = new Auth0Client({
       return NextResponse.redirect(errorUrl)
     }
 
-    console.log(session.user)
+    console.log(session?.user)
 
-    if (session.user.org_id) {
+    if (session?.user.org_id) {
       return NextResponse.redirect(
         new URL(
           `https://b2b.hotelzero.westondemos.co.uk/auth/login?organization=${session.user.org_id}`,

@@ -8,7 +8,7 @@ import { CheckoutForm } from "@/components/checkout-form"
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { user, error, isLoading } = useUser();
+  const { user, isLoading } = useUser();
 
   const [bookingDetails, setBookingDetails] = useState<any>(null)
 
