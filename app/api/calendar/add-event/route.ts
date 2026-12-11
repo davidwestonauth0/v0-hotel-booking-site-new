@@ -34,8 +34,11 @@ export async function POST(req: Request) {
   } catch (err) {
     if (err instanceof AccessTokenForConnectionError) {
       const connectUrl =
-        `/auth/connect?connection=google-oauth2&scopes=${encodeURIComponent(CALENDAR_SCOPE)}` +
-        `&scopes=offline_access&returnTo=${encodeURIComponent("/bookings")}`
+        // Only real Google scopes here: Connected Accounts forwards this list
+      // straight to Google's consent screen, which rejects offline_access
+      // (an Auth0/OIDC scope) and loops the connect prompt forever.
+      `/auth/connect?connection=google-oauth2&scopes=${encodeURIComponent(CALENDAR_SCOPE)}` +
+        `&returnTo=${encodeURIComponent("/bookings")}`
       return NextResponse.json({ connected: false, connect_url: connectUrl })
     }
     throw err

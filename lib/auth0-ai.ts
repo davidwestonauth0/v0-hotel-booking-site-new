@@ -34,9 +34,11 @@ const auth0AI = new Auth0AI()
 
 export const withCalendar = auth0AI.withTokenVault({
   connection: "google-oauth2",
-  // offline_access tells Auth0 to request access_type=offline from Google so
-  // a refresh token is issued and stored in Token Vault.
-  scopes: ["openid", "offline_access", "https://www.googleapis.com/auth/calendar.events"],
+  // Only real Google scopes: Connected Accounts forwards this list straight
+  // to Google's consent screen, which rejects offline_access (an Auth0/OIDC
+  // scope) as invalid_scope and loops the connect prompt. Token Vault asks
+  // the upstream connection for a refresh token on its own.
+  scopes: ["openid", "https://www.googleapis.com/auth/calendar.events"],
   accessToken: getGoogleConnectionToken,
 })
 
