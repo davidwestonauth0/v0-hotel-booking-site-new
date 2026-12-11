@@ -11,14 +11,29 @@ import {
 export async function middleware(request: NextRequest) {
   const response = await auth0.middleware(request)
 
-  if (response && request.nextUrl.pathname.startsWith("/profile")) {
+  // Warm the My Account tokens the /profile page needs, here in middleware
+  // where getAccessToken(req, res) can persist a refreshed token set onto the
+  // response cookies (Server Components can't). Two things keep this from
+  // hammering Auth0 with refresh_token grants:
+  //  - Sequential, not Promise.all: each call reads the session, adds its
+  //    (audience, scope) token to the cache and writes the session back. Run in
+  //    parallel they overwrite each other, so only one token survives and every
+  //    later request refreshes the rest again.
+  //  - Skip prefetches (<Link> in the viewport etc.): they never render the page.
+  const isPrefetch =
+    request.headers.has("next-router-prefetch") ||
+    request.headers.get("purpose") === "prefetch" ||
+    request.headers.get("sec-purpose")?.includes("prefetch")
+
+  if (response && !isPrefetch && request.nextUrl.pathname.startsWith("/profile")) {
     const myAccountAudience = getMyAccountAudience()
-    await Promise.allSettled([
-      auth0.getAccessToken(request, response, { audience: myAccountAudience, scope: AUTH_METHODS_SCOPES }),
-      auth0.getAccessToken(request, response, { audience: myAccountAudience, scope: CA_SCOPES }),
-      auth0.getAccessToken(request, response, { audience: myAccountAudience, scope: PROFILE_SCOPES }),
-      auth0.getAccessToken(request, response, { audience: myAccountAudience, scope: CONSENTS_SCOPES }),
-    ])
+    for (const scope of [AUTH_METHODS_SCOPES, CA_SCOPES, PROFILE_SCOPES, CONSENTS_SCOPES]) {
+      try {
+        await auth0.getAccessToken(request, response, { audience: myAccountAudience, scope })
+      } catch {
+        // Best-effort; the page's own call surfaces the real error.
+      }
+    }
   }
 
   return response
