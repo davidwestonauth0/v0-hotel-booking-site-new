@@ -267,7 +267,6 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   type="tel"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  required
                 />
               </div>
 
