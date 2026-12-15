@@ -20,6 +20,7 @@ import {
   type Profile,
   type Consent,
 } from "@/lib/auth0-myaccount"
+import { EmailVerificationCard } from "@/components/email-verification-card"
 import { ProfileSection } from "@/components/profile-section"
 import { SecuritySection } from "@/components/security-section"
 import { ConnectedAccountsSection } from "@/components/connected-accounts-section"
@@ -75,6 +76,8 @@ export default async function ProfilePage() {
     consentsError = err instanceof Error ? err.message : "Unknown error"
   }
 
+  const emailVerified = profile?.email_verified ?? session.user.email_verified
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
@@ -87,14 +90,17 @@ export default async function ProfilePage() {
                 Welcome back, {session.user.name || session.user.email}
               </p>
             </div>
-        <Button asChild variant="outline">
-          <a href="https://login.hotelzero.westondemos.co.uk/portals/b2c-portal/pages/profile">
-            Manage my account
-          </a>
-        </Button>
+            <Button asChild variant="outline">
+              <a href="https://login.hotelzero.westondemos.co.uk/portals/b2c-portal/pages/profile">
+                Manage my account
+              </a>
+            </Button>
           </div>
 
           <div className="space-y-8">
+            {session.user.email && !emailVerified && (
+              <EmailVerificationCard email={session.user.email} />
+            )}
             <ProfileSection profile={profile} error={profileError} />
             <SecuritySection methods={authMethods} error={authMethodsError} />
             <ConnectedAccountsSection

@@ -116,6 +116,16 @@ export async function updateUserAddress(userId: string, address: AddressUpdate):
   await patchUser(userId, body)
 }
 
+// Called after a successful OTP verification against the database
+// connection — that's the one flow that actually proves the user controls
+// this email address (passkey registration doesn't touch email at all, so
+// never calls this). Covers both the guest-signup path and the standalone
+// "verify your email" card on the profile page, since both go through the
+// same otp/complete route.
+export async function markEmailVerified(userId: string): Promise<void> {
+  await patchUser(userId, { email_verified: true })
+}
+
 // --- Debug widget: toggle custom email/phone providers on/off ---
 // Backs components/store/provider-toggle-debug.tsx. Both providers are
 // tenant-wide settings (not user-scoped), so unlike everything else in this

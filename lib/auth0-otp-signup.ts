@@ -3,6 +3,7 @@ import { headers } from "next/headers"
 import { getDomain } from "@/lib/auth0"
 import { fetchTokenWithDpop } from "@/lib/dpop"
 import { bridgeRefreshTokenToSessionUrl } from "@/lib/auth0-session-bridge"
+import { markEmailVerified } from "@/lib/auth0-management"
 
 async function getRequestClientIp(): Promise<string | null> {
   const h = await headers()
@@ -115,14 +116,19 @@ export async function verifyOtpAndBridgeSession(options: {
     throw new OtpSignupError("OTP verification did not return a refresh_token")
   }
 
-  if (options.onVerified && tokens.id_token) {
+  if (tokens.id_token) {
     try {
       const payload = JSON.parse(
         Buffer.from(tokens.id_token.split(".")[1] ?? "", "base64url").toString("utf8"),
       ) as { sub?: string }
-      if (payload.sub) await options.onVerified(payload.sub)
+      if (payload.sub) {
+        await markEmailVerified(payload.sub)
+        if (options.onVerified) {
+          await options.onVerified(payload.sub)
+        }
+      }
     } catch (err) {
-      console.error("[otp-signup] onVerified failed:", err)
+      console.error("[otp-signup] markEmailVerified / onVerified failed:", err)
     }
   }
 
