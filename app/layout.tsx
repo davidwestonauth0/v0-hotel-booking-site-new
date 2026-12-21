@@ -11,6 +11,7 @@ import { AuthenticatedSessionDebug } from "@/components/authenticated-session-de
 import { ProviderToggleDebug } from "@/components/provider-toggle-debug"
 import { ConnectionConfigDebug } from "@/components/connection-config-debug"
 import { PoppyContextDebug } from "@/components/poppy-context-debug"
+import { AadResultLogger } from "@/components/aad-result-logger"
 import "./globals.css"
 
 export const dynamic = "force-dynamic"
@@ -43,6 +44,16 @@ export default async function RootLayout({
 
   return (
     <html lang="en">
+      <head>
+        {/* Auth0 Agent Detection — identifies AI agents/bots/automated browsers.
+            Advisory client-side signal only; real enforcement belongs in the
+            AAD dashboard's policy or a server-side check against the event id. */}
+        <script
+          async
+          src="https://aad-edge.demotime.dev/v1/a.js"
+          data-key="aad_pk_51ARG6R0TA9omP73j3Gav7"
+        />
+      </head>
       <body className={`${inter.className} font-sans antialiased`}>
         <SessionUserProvider user={user}>
           <SessionRefresher />
@@ -54,6 +65,7 @@ export default async function RootLayout({
           <ProviderToggleDebug />
           <ConnectionConfigDebug />
           <PoppyContextDebug />
+          <AadResultLogger />
         </SessionUserProvider>
       </body>
     </html>

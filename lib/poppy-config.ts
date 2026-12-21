@@ -1,22 +1,49 @@
 import type { PoppyConfig } from "@auth0/nextjs-auth0/types"
-import { AUTH0_DOMAIN, MCP_AUDIENCE, MCP_SUPPORTED_SCOPES } from "@/lib/mcp/config"
+import { AUTH0_DOMAIN, MCP_AUDIENCE } from "@/lib/mcp/config"
 
-// The `poppy.json` discovery document (auth0 poppy config writes this on the
-// tenant side; hand-authored here to match). The SDK itself only reads
-// organization.domain and auth.issuer — everything else is best-effort,
-// kept for `auth0 poppy doctor` and for agents that read the full document.
+const BOOKINGS_AUDIENCE = process.env.BOOKINGS_AUDIENCE || ""
+
+function getStorefrontHost(): string {
+  const raw = process.env.APP_BASE_URL || ""
+  try {
+    const host = new URL(raw).host
+    if (host && !host.startsWith("localhost") && !host.startsWith("127.0.0.1")) {
+      return host
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return "hotelzero.westondemos.co.uk"
+}
+
 export const poppyConfig: PoppyConfig = {
   organization: {
-    domain: "hotelzero.westondemos.co.uk",
+    domain: getStorefrontHost(),
   },
   auth: {
     issuer: `https://${AUTH0_DOMAIN}/`,
-    scopes: [...MCP_SUPPORTED_SCOPES, "hotels:write"],
+    scopes: {
+      "hotels:read": "View hotel reservations and availability",
+      "hotels:write": "Create hotel bookings on your behalf",
+      "poppy:browser-sign-in": "Sign into StayUK in a browser session on your behalf",
+    },
   },
   apis: [
-    {
-      audience: MCP_AUDIENCE,
-      scopes: [...MCP_SUPPORTED_SCOPES, "hotels:write"],
-    },
+    ...(BOOKINGS_AUDIENCE
+      ? [
+          {
+            audience: BOOKINGS_AUDIENCE,
+            scopes: ["hotels:read", "hotels:write", "poppy:browser-sign-in"],
+          },
+        ]
+      : []),
+    ...(MCP_AUDIENCE && MCP_AUDIENCE !== BOOKINGS_AUDIENCE
+      ? [
+          {
+            audience: MCP_AUDIENCE,
+            scopes: ["openid", "profile", "email", "hotels:read", "hotels:write", "poppy:browser-sign-in"],
+          },
+        ]
+      : []),
   ],
 }
