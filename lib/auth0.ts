@@ -10,6 +10,48 @@ export const SESSION_SCOPE =
 
 export const STEPUP_SCOPE = "hotels:stepup"
 
+export interface ActorClaim {
+  sub?: string
+  email?: string
+  [key: string]: unknown
+}
+
+function decodeJwtPayload(token: string | undefined): Record<string, unknown> | null {
+  if (!token) return null
+  const parts = token.split(".")
+  if (parts.length < 2) return null
+  try {
+    const json = Buffer.from(parts, "base64url").toString("utf8")
+    return JSON.parse(json) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Extracts the RFC 8693 `act` claim set by a Custom Token Exchange
+ * `setActor()` Action. Checks `session.user.act` first, then falls back to
+ * the raw ID token and access token payloads because @auth0/nextjs-auth0 v4
+ * strips non-standard OIDC claims from `session.user`.
+ */
+export function extractActorClaim(session: {
+  user?: Record<string, unknown>
+  tokenSet?: { idToken?: string; accessToken?: string }
+} | null | undefined): ActorClaim | undefined {
+  if (!session) return undefined
+  const candidates = [
+    session.user?.act,
+    decodeJwtPayload(session.tokenSet?.idToken)?.act,
+    decodeJwtPayload(session.tokenSet?.accessToken)?.act,
+  ]
+  for (const act of candidates) {
+    if (act && typeof act === "object") {
+      return act as ActorClaim
+    }
+  }
+  return undefined
+}
+
 export function getDomain(): string {
   const issuerUrl = process.env.AUTH0_ISSUER_BASE_URL || process.env.AUTH0_DOMAIN || ""
   return issuerUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")

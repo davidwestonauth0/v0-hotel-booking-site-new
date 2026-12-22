@@ -1,7 +1,7 @@
 import type React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
-import { auth0 } from "@/lib/auth0"
+import { auth0, extractActorClaim } from "@/lib/auth0"
 import { SessionUserProvider } from "@/components/session-user-provider"
 import { SessionRefresher } from "@/components/session-refresher"
 import { AgentDialog } from "@/components/agent/agent-dialog"
@@ -12,6 +12,7 @@ import { ProviderToggleDebug } from "@/components/provider-toggle-debug"
 import { ConnectionConfigDebug } from "@/components/connection-config-debug"
 import { PoppyContextDebug } from "@/components/poppy-context-debug"
 import { AadResultLogger } from "@/components/aad-result-logger"
+import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
 import "./globals.css"
 
 export const dynamic = "force-dynamic"
@@ -51,6 +52,10 @@ export default async function RootLayout({
   const user = session?.user ?? null
   const isAuthenticated = Boolean(user)
 
+  // Present on a delegated Session Delegation / impersonation session, never
+  // on a normal login. Exclude Poppy agent sessions, which also carry `act`.
+  const actingAs = !isPoppyAgent ? extractActorClaim(session) : undefined
+
   return (
     <html lang="en">
       <head>
@@ -66,6 +71,12 @@ export default async function RootLayout({
       <body className={`${inter.className} font-sans antialiased`}>
         <SessionUserProvider user={user} isPoppyAgent={isPoppyAgent}>
           <SessionRefresher />
+          {actingAs && (
+            <ImpersonationBanner
+              targetName={String(user?.name || user?.email || "this user")}
+              actorEmail={typeof actingAs.email === "string" ? actingAs.email : undefined}
+            />
+          )}
           {children}
           <AgentDialog />
           {isAuthenticated && <AuthenticatedSessionDebug />}
