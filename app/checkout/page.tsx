@@ -1,40 +1,53 @@
-"use client"
-
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { useSessionUser as useUser } from "@/components/session-user-provider"
+import { cookies } from "next/headers"
+import { auth0 } from "@/lib/auth0"
 import { Header } from "@/components/header"
-import { CheckoutForm } from "@/components/checkout-form"
+import { CheckoutForm, type PendingBookingDetails } from "@/components/checkout-form"
 
-export default function CheckoutPage() {
-  const router = useRouter()
-  const { user, isLoading } = useUser();
+const PENDING_BOOKING_COOKIE = "hotelzero_pending_booking"
 
-  const [bookingDetails, setBookingDetails] = useState<any>(null)
-
-  useEffect(() => {
-    const booking = sessionStorage.getItem("pendingBooking")
-    if (!booking) {
-      router.push("/")
-      return
+function parsePendingBookingCookie(raw: string | undefined): PendingBookingDetails | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as PendingBookingDetails
+    if (parsed && typeof parsed.hotelId === "string" && typeof parsed.roomId === "string") {
+      return parsed
     }
-    setBookingDetails(JSON.parse(booking))
-  }, [router])
-
-  if (!bookingDetails) {
+    return null
+  } catch {
     return null
   }
+}
 
+export default async function CheckoutPage() {
+  let session = null
+  try {
+    session = await auth0?.getSession()
+  } catch {
+    session = null
+  }
 
-  if (isLoading) return <div>Loading...</div>;
-//   if (error) return <div>Error: {error.message}</div>;
-//   if (!user) return <div>Not logged in</div>;
+  let isPoppyAgent = false
+  try {
+    const poppy = auth0 ? await auth0.poppy.getContext() : null
+    isPoppyAgent = poppy?.kind === "agent"
+  } catch {
+    isPoppyAgent = false
+  }
+
+  const cookieStore = await cookies()
+  const initialBookingDetails = parsePendingBookingCookie(
+    cookieStore.get(PENDING_BOOKING_COOKIE)?.value,
+  )
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
       <main className="container mx-auto px-4 py-8">
-        <CheckoutForm bookingDetails={bookingDetails} user={user} />
+        <CheckoutForm
+          initialBookingDetails={initialBookingDetails}
+          user={session?.user ?? null}
+          isPoppyAgent={isPoppyAgent}
+        />
       </main>
     </div>
   )

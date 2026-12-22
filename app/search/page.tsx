@@ -12,15 +12,19 @@ export default async function SearchPage({
 }: {
   searchParams: Promise<{
     destination?: string
+    q?: string
+    search?: string
     checkIn?: string
     checkOut?: string
     guests?: string
   }>
 }) {
-  const { destination, checkIn, checkOut, guests } = await searchParams
+  const params = await searchParams
+  const destination = (params.destination ?? params.q ?? params.search)?.trim() || undefined
+  const { checkIn, checkOut, guests } = params
 
   const hotels = await searchHotels({
-    location: destination || undefined,
+    location: destination,
     guests: guests ? Number(guests) : undefined,
   })
 
@@ -30,7 +34,12 @@ export default async function SearchPage({
       <RecordBrowsingCity city={destination} />
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
-          <SearchBar />
+          <SearchBar
+            initialDestination={destination ?? ""}
+            initialCheckIn={checkIn ?? ""}
+            initialCheckOut={checkOut ?? ""}
+            initialGuests={guests ?? "2"}
+          />
         </div>
 
         {checkIn && checkOut && (

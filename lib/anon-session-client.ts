@@ -4,6 +4,10 @@ const ANON_SESSION_METADATA_STORAGE_KEY = "auth0_anon_session_metadata"
 const ANON_SESSION_CHANGE_EVENT = "hotelzero:anon-session-change"
 const MAX_CITIES = 10
 
+function isOnCheckoutPage(): boolean {
+  return typeof window !== "undefined" && window.location.pathname.startsWith("/checkout")
+}
+
 function notifyAnonymousSessionChange(): void {
   if (typeof window === "undefined") return
   window.dispatchEvent(new Event(ANON_SESSION_CHANGE_EVENT))
@@ -36,6 +40,7 @@ function setStoredAnonymousSessionMetadata(metadata: Record<string, string>): vo
 // ── Session sync ──────────────────────────────────────────────────────────
 
 export function syncMergedMetadata(patch: Record<string, string>): void {
+  if (isOnCheckoutPage()) return
   void (async () => {
     const existing = getStoredAnonymousSessionMetadata() ?? {}
     const merged = { ...existing, ...patch }
@@ -57,6 +62,7 @@ export function syncMergedMetadata(patch: Record<string, string>): void {
 }
 
 export function syncAnonymousSession(metadata?: Record<string, string>): void {
+  if (isOnCheckoutPage()) return
   if (metadata) {
     syncMergedMetadata(metadata)
     return
@@ -81,6 +87,8 @@ export function syncAnonymousSession(metadata?: Record<string, string>): void {
 
 export async function endAnonymousSession(): Promise<void> {
   if (typeof window === "undefined") return
+  if (isOnCheckoutPage()) return
+  if (!window.localStorage.getItem(ANON_SESSION_METADATA_STORAGE_KEY)) return
   try {
     await fetch("/api/anon-session", { method: "DELETE" })
     window.localStorage.removeItem(ANON_SESSION_METADATA_STORAGE_KEY)
@@ -93,7 +101,7 @@ export async function endAnonymousSession(): Promise<void> {
 // ── City browsing capture ─────────────────────────────────────────────────
 
 function normalizeCity(raw: string): string {
-  // Turns "London, UK" or "  edinburgh , Scotland " into "London" / "Edinburgh"
+  // Turns "London, UK" or " edinburgh , Scotland " into "London" / "Edinburgh"
   const primary = raw.split(",")[0]?.trim() ?? ""
   if (!primary) return ""
   return primary

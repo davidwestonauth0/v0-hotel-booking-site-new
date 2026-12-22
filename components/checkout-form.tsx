@@ -13,23 +13,26 @@ import { InlineEmailOtp } from "@/components/inline-email-otp"
 import { AddressAutocompleteInput } from "@/components/address-autocomplete-input"
 import { submitBooking, submitGuestBooking, saveGuestProfile } from "@/app/checkout/actions"
 
+const PENDING_BOOKING_COOKIE = "hotelzero_pending_booking"
+
+export interface PendingBookingDetails {
+  hotelId: string
+  hotelName: string
+  roomId: string
+  roomType: string
+  price: number
+  checkIn: string
+  checkOut: string
+  guests: string
+}
+
 interface CheckoutFormProps {
-  bookingDetails: {
-    hotelId: string
-    hotelName: string
-    roomId: string
-    roomType: string
-    price: number
-    checkIn: string
-    checkOut: string
-    guests: string
-  }
+  initialBookingDetails: PendingBookingDetails | null
   user: any
+  isPoppyAgent?: boolean
 }
 
 function parseInitialAddress(user: any) {
-  // Flat custom claims emitted by the tenant Action (street/city/county/postcode)
-  // take part alongside the OIDC `address` claim and the legacy `home_address`.
   let raw: any = user?.address ?? user?.home_address
   if (typeof raw === "string") {
     try {
@@ -49,10 +52,43 @@ function parseInitialAddress(user: any) {
   }
 }
 
-export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
+function calculateNights(checkIn: string, checkOut: string): number {
+  const start = new Date(checkIn).getTime()
+  const end = new Date(checkOut).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 1
+  return Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)))
+}
+
+function formatGBP(amount: number): string {
+  return `£${amount.toFixed(2)}`
+}
+
+export function CheckoutForm({
+  initialBookingDetails,
+  user,
+  isPoppyAgent = false,
+}: CheckoutFormProps) {
   const router = useRouter()
   const isLoggedIn = Boolean(user)
   const hasStartedPasskeyLoginRef = useRef(false)
+
+  const [bookingDetails, setBookingDetails] = useState<PendingBookingDetails | null>(
+    initialBookingDetails,
+  )
+
+  useEffect(() => {
+    if (bookingDetails) return
+    const stored = sessionStorage.getItem("pendingBooking")
+    if (!stored) {
+      router.push("/")
+      return
+    }
+    try {
+      setBookingDetails(JSON.parse(stored) as PendingBookingDetails)
+    } catch {
+      router.push("/")
+    }
+  }, [bookingDetails, router])
 
   const initialAddr = parseInitialAddress(user)
   const [formData, setFormData] = useState({
@@ -69,7 +105,7 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const [isGuest] = useState(!user)
+  const isGuest = !user
 
   const guestProfile = {
     firstName: formData.firstName,
@@ -82,16 +118,9 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     country: "GB",
   }
 
-  // Silently check whether this browser has a discoverable passkey for this site
-  // and surface it in the browser's native autofill dropdown on the Email field
-  // (autoComplete="username webauthn"). Passive enhancement only: any failure
-  // or dismissal is swallowed and the guest form remains fully usable.
   useEffect(() => {
     if (isLoggedIn) return
     if (typeof window === "undefined") return
-
-    // Guard against React Strict Mode's dev double-invoke starting two
-    // overlapping conditional-mediation requests.
     if (hasStartedPasskeyLoginRef.current) return
     hasStartedPasskeyLoginRef.current = true
 
@@ -148,29 +177,43 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     }
   }, [isLoggedIn])
 
+  if (!bookingDetails) {
+    return null
+  }
+
+  const nights = calculateNights(bookingDetails.checkIn, bookingDetails.checkOut)
+  const totalPrice = bookingDetails.price * nights
+
+  const recipientName =
+    [formData.firstName, formData.lastName].filter(Boolean).join(" ") ||
+    user?.name ||
+    formData.email
+
+  const formattedAddress =
+    [
+      formData.addressLine1,
+      formData.addressLine2,
+      formData.city,
+      formData.county,
+      formData.postcode,
+      "United Kingdom",
+    ]
+      .filter(Boolean)
+      .join(", ") || "United Kingdom"
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setIsSubmitting(true)
 
     try {
-      const formattedAddress = [
-        formData.addressLine1,
-        formData.addressLine2,
-        formData.city,
-        formData.county,
-        formData.postcode,
-      ]
-        .filter(Boolean)
-        .join(", ")
-
       const input = {
         hotelId: bookingDetails.hotelId,
         roomId: bookingDetails.roomId,
         checkIn: bookingDetails.checkIn,
         checkOut: bookingDetails.checkOut,
         guests: Number(bookingDetails.guests) || 1,
-        guestName: `${formData.firstName} ${formData.lastName}`.trim(),
+        guestName: recipientName,
         guestEmail: formData.email,
       }
 
@@ -190,14 +233,18 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
         JSON.stringify({
           ...bookingDetails,
           ...formData,
+          price: totalPrice,
           address: formattedAddress,
           bookingId,
           isGuest,
         }),
       )
       sessionStorage.removeItem("pendingBooking")
+      document.cookie = `${PENDING_BOOKING_COOKIE}=; path=/; max-age=0; SameSite=Lax`
 
-      if (!isGuest) {
+      if (isPoppyAgent) {
+        router.push(`/account/orders/${encodeURIComponent(bookingId)}`)
+      } else if (!isGuest) {
         const returnTo = `/booking-confirmation?id=${bookingId}`
         window.location.href =
           "/auth/login?scope=confirm:booking openid profile email offline_access hotels:read hotels:write&returnTo=" +
@@ -212,18 +259,127 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
     }
   }
 
+  // Signed-in Poppy agent view: exact 1:1 DOM contract matching auth0-poppy-sample
+  // so Poppy Playground's review_checkout reads items, addressId, paymentMethodId,
+  // and `button.place-order` inside `form#place-order[method="post"]`.
+  if (isPoppyAgent && isLoggedIn) {
+    return (
+      <div className="max-w-4xl mx-auto">
+        <h1 className="text-3xl font-bold text-foreground mb-8">Checkout</h1>
+
+        <div className="grid md:grid-cols-2 gap-8 items-start">
+          <section
+            aria-labelledby="review-heading"
+            className="bg-card border border-border rounded-lg p-6"
+          >
+            <h2 id="review-heading" className="text-lg font-semibold mb-4">
+              Review your items
+            </h2>
+            <ul className="cart-lines space-y-4">
+              <li className="flex justify-between gap-4 items-start">
+                <div>
+                  <p className="font-semibold text-sm">{bookingDetails.hotelName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {bookingDetails.roomType} · {bookingDetails.checkIn} to {bookingDetails.checkOut}{" "}
+                    ({nights} {nights === 1 ? "night" : "nights"}, {bookingDetails.guests} guests)
+                  </p>
+                </div>
+                <span className="text-sm font-semibold">{formatGBP(totalPrice)}</span>
+              </li>
+            </ul>
+          </section>
+
+          <aside className="bg-card border border-border rounded-lg p-6 sticky top-4">
+            <form
+              id="place-order"
+              method="post"
+              onSubmit={handleSubmit}
+              className="place-order-form space-y-6"
+            >
+              <fieldset className="pay-options address-options space-y-3">
+                <legend className="text-base font-semibold">Guest &amp; billing address</legend>
+                <label className="flex items-center gap-3 rounded-lg border border-primary bg-background p-4 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="addressId"
+                    value="default"
+                    defaultChecked
+                    className="h-4 w-4 accent-foreground"
+                  />
+                  <div>
+                    <p className="font-medium">{recipientName}</p>
+                    <p className="text-xs text-muted-foreground">{formattedAddress}</p>
+                  </div>
+                </label>
+              </fieldset>
+
+              <fieldset className="pay-options space-y-3">
+                <legend className="text-base font-semibold">Payment method</legend>
+                <label className="flex items-center gap-3 rounded-lg border border-primary bg-background p-4 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="paymentMethodId"
+                    value="visa_4242"
+                    defaultChecked
+                    className="h-4 w-4 accent-foreground"
+                  />
+                  <div>
+                    <p className="font-medium">Visa ending in 4242</p>
+                    <p className="text-xs text-muted-foreground">
+                      Expires 12/28 · Default payment method
+                    </p>
+                  </div>
+                </label>
+              </fieldset>
+
+              <div className="border-t pt-4 space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    £{bookingDetails.price} × {nights} {nights === 1 ? "night" : "nights"}
+                  </span>
+                  <span>{formatGBP(totalPrice)}</span>
+                </div>
+                <div className="flex justify-between text-lg font-bold text-primary pt-2 border-t">
+                  <span>Total</span>
+                  <span>{formatGBP(totalPrice)}</span>
+                </div>
+              </div>
+
+              {error && <p className="text-sm text-destructive">{error}</p>}
+
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full font-semibold place-order"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Placing order…" : `Place order · ${formatGBP(totalPrice)}`}
+              </Button>
+            </form>
+          </aside>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="max-w-4xl mx-auto">
       <h1 className="text-3xl font-bold text-foreground mb-8">Complete Your Booking</h1>
 
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2">
-          {!user && <GuestLoginPrompt initialEmail={formData.email} returnTo="/checkout" profile={guestProfile} />}
+          {!user && (
+            <GuestLoginPrompt
+              initialEmail={formData.email}
+              returnTo="/checkout"
+              profile={guestProfile}
+            />
+          )}
 
           <Card className="p-6">
             <h2 className="text-xl font-bold text-foreground mb-4">Guest Information</h2>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form id="place-order" method="post" onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -236,7 +392,13 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                   disabled={!!user}
                   autoComplete="username webauthn"
                 />
-                {!user && <InlineEmailOtp email={formData.email} returnTo="/checkout" profile={guestProfile} />}
+                {!user && (
+                  <InlineEmailOtp
+                    email={formData.email}
+                    returnTo="/checkout"
+                    profile={guestProfile}
+                  />
+                )}
               </div>
 
               <div className="grid md:grid-cols-2 gap-4">
@@ -337,6 +499,25 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                 </div>
               </div>
 
+              <fieldset className="space-y-2 pt-2">
+                <legend className="text-sm font-medium">Payment Method</legend>
+                <label className="flex items-center gap-3 rounded-lg border border-primary bg-background p-3 text-sm cursor-pointer">
+                  <input
+                    type="radio"
+                    name="paymentMethodId"
+                    value="visa_4242"
+                    defaultChecked
+                    className="h-4 w-4 accent-foreground"
+                  />
+                  <div>
+                    <p className="font-medium">Visa ending in 4242</p>
+                    <p className="text-xs text-muted-foreground">
+                      Expires 12/28 · Default payment method
+                    </p>
+                  </div>
+                </label>
+              </fieldset>
+
               {isGuest && (
                 <div className="bg-secondary p-4 rounded-lg">
                   <p className="text-sm text-muted-foreground">
@@ -351,10 +532,10 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full font-semibold"
+                className="w-full font-semibold place-order"
                 disabled={isSubmitting}
               >
-                {isSubmitting ? "Booking..." : "Complete Booking"}
+                {isSubmitting ? "Booking..." : `Place order · ${formatGBP(totalPrice)}`}
               </Button>
             </form>
           </Card>
@@ -373,16 +554,23 @@ export function CheckoutForm({ bookingDetails, user }: CheckoutFormProps) {
                 <div className="text-sm text-muted-foreground">Room Type</div>
                 <div className="font-semibold">{bookingDetails.roomType}</div>
               </div>
+              <div>
+                <div className="text-sm text-muted-foreground">Dates</div>
+                <div className="font-semibold">
+                  {bookingDetails.checkIn} → {bookingDetails.checkOut} ({nights}{" "}
+                  {nights === 1 ? "night" : "nights"})
+                </div>
+              </div>
             </div>
 
             <div className="border-t pt-4">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-semibold">£{bookingDetails.price}</span>
+                <span className="font-semibold">{formatGBP(totalPrice)}</span>
               </div>
               <div className="flex justify-between items-center text-lg font-bold text-primary">
                 <span>Total</span>
-                <span>£{bookingDetails.price}</span>
+                <span>{formatGBP(totalPrice)}</span>
               </div>
             </div>
           </Card>

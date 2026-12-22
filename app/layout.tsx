@@ -39,6 +39,15 @@ export default async function RootLayout({
   } catch {
     session = null
   }
+
+  let isPoppyAgent = false
+  try {
+    const poppy = auth0 ? await auth0.poppy.getContext() : null
+    isPoppyAgent = poppy?.kind === "agent"
+  } catch {
+    isPoppyAgent = false
+  }
+
   const user = session?.user ?? null
   const isAuthenticated = Boolean(user)
 
@@ -55,7 +64,7 @@ export default async function RootLayout({
         />
       </head>
       <body className={`${inter.className} font-sans antialiased`}>
-        <SessionUserProvider user={user}>
+        <SessionUserProvider user={user} isPoppyAgent={isPoppyAgent}>
           <SessionRefresher />
           {children}
           <AgentDialog />

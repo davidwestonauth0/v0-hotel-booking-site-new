@@ -15,22 +15,26 @@ export interface SessionUser {
 interface SessionUserContextValue {
   user: SessionUser | null
   isLoading: boolean
+  isPoppyAgent: boolean
 }
 
 const SessionUserContext = createContext<SessionUserContextValue>({
   user: null,
   isLoading: false,
+  isPoppyAgent: false,
 })
 
 export function SessionUserProvider({
   user,
+  isPoppyAgent = false,
   children,
 }: {
   user: SessionUser | null
+  isPoppyAgent?: boolean
   children: React.ReactNode
 }) {
   return (
-    <SessionUserContext.Provider value={{ user, isLoading: false }}>
+    <SessionUserContext.Provider value={{ user, isLoading: false, isPoppyAgent }}>
       {children}
     </SessionUserContext.Provider>
   )

@@ -29,6 +29,15 @@ export interface HotelSearchResult extends HotelWithRooms {
   priceFrom: number
 }
 
+function getSearchTerms(raw?: string): string[] {
+  if (!raw) return []
+  return raw
+    .trim()
+    .replace(/[(),.%*]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
 function withPriceFrom(hotel: HotelWithRooms): HotelSearchResult {
   const priceFrom = hotel.rooms.length > 0 ? Math.min(...hotel.rooms.map((r) => r.price)) : 0
   return { ...hotel, priceFrom }
@@ -43,10 +52,16 @@ export async function searchHotels(args: {
   const supabase = await createClient()
   const limit = args.limit ?? 20
 
-  let query = supabase.from("hotels").select("*, rooms(*)").order("rating", { ascending: false }).limit(limit)
+  let query = supabase
+    .from("hotels")
+    .select("*, rooms(*)")
+    .order("rating", { ascending: false })
+    .limit(limit)
 
-  if (args.location) {
-    query = query.ilike("location", `%${args.location}%`)
+  for (const term of getSearchTerms(args.location)) {
+    query = query.or(
+      `name.ilike.%${term}%,location.ilike.%${term}%,description.ilike.%${term}%`,
+    )
   }
 
   const { data, error } = await query
@@ -83,7 +98,11 @@ export async function getFeaturedHotels(limit = 6): Promise<HotelSearchResult[]>
 
 export async function getHotelById(id: string): Promise<HotelWithRooms | null> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from("hotels").select("*, rooms(*)").eq("id", id).maybeSingle()
+  const { data, error } = await supabase
+    .from("hotels")
+    .select("*, rooms(*)")
+    .eq("id", id)
+    .maybeSingle()
 
   if (error) throw new Error(error.message)
   return (data as HotelWithRooms | null) ?? null

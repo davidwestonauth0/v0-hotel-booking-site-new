@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card"
 import { Users, Check } from "lucide-react"
 import { syncAnonymousSession } from "@/lib/anon-session-client"
 
+const PENDING_BOOKING_COOKIE = "hotelzero_pending_booking"
+
 interface Room {
   id: string
   type: string
@@ -29,9 +31,9 @@ interface RoomSelectionProps {
 
 export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectionProps) {
   const router = useRouter()
-  const { user } = useUser()
+  const { user, isPoppyAgent } = useUser()
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null)
-  const [isGuest, setIsGuest] = useState(!user)
+  const isGuest = !user
   const [dateError, setDateError] = useState<string | null>(null)
 
   const hasValidDates = Boolean(checkIn && checkOut && new Date(checkOut) > new Date(checkIn))
@@ -54,15 +56,23 @@ export function RoomSelection({ hotel, checkIn, checkOut, guests }: RoomSelectio
       guests: guests || "2",
     })
     sessionStorage.setItem("pendingBooking", pendingBooking)
+    document.cookie = `${PENDING_BOOKING_COOKIE}=${encodeURIComponent(pendingBooking)}; path=/; max-age=3600; SameSite=Lax`
+
     // Mirror the same booking intent into the guest's Auth0 anonymous session
-    // metadata, so it's available for personalization at signup/login
-    // (event.anonymous_session in a post-login Action).
-    syncAnonymousSession({ pendingBooking })
-    if (!isGuest) {
-    var returnTo = "/checkout";
-    window.location.href = "/auth/login?scope=make_booking openid profile email offline_access hotels:read hotels:write&returnTo=" + encodeURIComponent(returnTo);
+    // metadata, so it's available for personalization at signup/login.
+    if (isGuest) {
+      syncAnonymousSession({ pendingBooking })
+    }
+
+    // Poppy agent sessions cannot complete interactive /auth/login redirects —
+    // navigate straight to /checkout instead.
+    if (!isGuest && !isPoppyAgent) {
+      const returnTo = "/checkout"
+      window.location.href =
+        "/auth/login?scope=make_booking openid profile email offline_access hotels:read hotels:write&returnTo=" +
+        encodeURIComponent(returnTo)
     } else {
-        router.push("/checkout")
+      router.push("/checkout")
     }
   }
 
