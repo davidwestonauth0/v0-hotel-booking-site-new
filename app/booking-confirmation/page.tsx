@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { CheckCircle2 } from "lucide-react"
 import { GuestPasskeyPromotion } from "@/components/guest-passkey-promotion"
+import { AddToCalendarButton } from "@/components/add-to-calendar-button"
 
 function ConfirmationContent() {
   const router = useRouter()
@@ -77,15 +78,27 @@ function ConfirmationContent() {
           </Card>
 
           {!user && booking.isGuest && (
-            <GuestPasskeyPromotion email={booking.email} name={`${booking.firstName} ${booking.lastName}`.trim()} bookingId={bookingId ?? ""} />
+            <GuestPasskeyPromotion
+              email={booking.email}
+              name={`${booking.firstName} ${booking.lastName}`.trim()}
+              bookingId={bookingId ?? ""}
+            />
           )}
 
-          <div className="flex gap-4 justify-center">
+          <div className="flex flex-wrap gap-4 justify-center items-start">
             <Link href="/">
               <Button variant="outline" size="lg">
                 Back to Home
               </Button>
             </Link>
+            {user && bookingId && (
+              <AddToCalendarButton
+                bookingId={bookingId}
+                alreadyAdded={Boolean(booking.calendarEventId)}
+                size="lg"
+                returnTo={`/booking-confirmation?id=${encodeURIComponent(bookingId)}`}
+              />
+            )}
             {user && (
               <a href="/bookings">
                 <Button size="lg">View My Bookings</Button>
