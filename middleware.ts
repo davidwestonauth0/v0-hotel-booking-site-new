@@ -32,6 +32,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|api/kiosk|api/ucp|api/ucp-demo|kiosk|auth).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|api/mcp|api/kiosk|api/ucp|api/ucp-demo|kiosk|auth).*)",
   ],
 }

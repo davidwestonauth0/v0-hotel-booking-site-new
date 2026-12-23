@@ -37,7 +37,7 @@ const authHandler = withMcpAuth(
     // whether an unauthenticated request is rejected at the transport level
     // before reaching any tool.
     required: false,
-    resourceMetadataPath: "/.well-known/oauth-protected-resource/mcp",
+    resourceMetadataPath: "/.well-known/oauth-protected-resource/api/mcp",
   },
 )
 
